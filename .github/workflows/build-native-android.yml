@@ -40,7 +40,7 @@ jobs:
             ui/src/main/java/io/inknote/nativeui/LibraryModel.java tests/LibraryModelChecks.java
           java -cp "$classes" LibraryModelChecks
       - name: Build APK
-        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :ui:assembleRelease
+        run: gradle --no-daemon :app:assembleDebug :ui:assembleRelease
       - name: Verify APK metadata and signature
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
@@ -52,6 +52,8 @@ jobs:
           name: InkNote-Android-APK
           path: android-native/app/build/outputs/apk/debug/InkNote-Android.apk
           if-no-files-found: error
+      - name: Compile Android smoke tests
+        run: gradle --no-daemon :app:assembleDebugAndroidTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

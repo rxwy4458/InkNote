@@ -59,7 +59,7 @@ public final class InkNoteActivity extends Activity implements InkNoteLibraryVie
     private static final String[] PAPERS = {"blank", "lined", "grid", "dot"};
     private static final String[] PAPER_LABELS = {"空白纸", "横线纸", "方格纸", "点阵纸"};
 
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService storageExecutor = Executors.newSingleThreadExecutor();
     private final LinkedHashSet<String> openTabs = new LinkedHashSet<>();
     private final ArrayDeque<PageDrawing> undo = new ArrayDeque<>();
     private final ArrayDeque<PageDrawing> redo = new ArrayDeque<>();
@@ -142,8 +142,8 @@ public final class InkNoteActivity extends Activity implements InkNoteLibraryVie
 
     @Override protected void onDestroy() {
         super.onDestroy();
-        io.execute(notes::close);
-        io.shutdown();
+        storageExecutor.execute(notes::close);
+        storageExecutor.shutdown();
     }
 
     private void replace(View content) {
@@ -898,7 +898,7 @@ public final class InkNoteActivity extends Activity implements InkNoteLibraryVie
     }
 
     private <T> void runIo(Callable<T> task, Consumer<T> complete, Consumer<Exception> fail) {
-        io.execute(() -> {
+        storageExecutor.execute(() -> {
             try {
                 T result = task.call();
                 runOnUiThread(() -> { if (!isDestroyed()) complete.accept(result); });
