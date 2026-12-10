@@ -1,0 +1,46 @@
+name: Verify original Freenotes 3.27.1 on Android
+on:
+  push:
+    branches: ['diagnostics/freenotes-stock-260']
+    paths:
+      - '.github/workflows/verify-freenotes-260.yml'
+      - 'freenotes-check/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  original:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch public release and match it to all original split hashes
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' --location --fail --silent --show-error --connect-timeout 15 --max-time 240 \
+            'https://d.apkpure.com/b/XAPK/ai.note.notepad.memo.journal.freenote?versionCode=260' \
+            --output "$RUNNER_TEMP/freenotes-260.xapk"
+          python3 freenotes-check/unpack.py "$RUNNER_TEMP/freenotes-260.xapk" "$RUNNER_TEMP/freenotes-apks"
+      - name: Verify Android signatures
+        run: |
+          for split in "$RUNNER_TEMP"/freenotes-apks/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$split"
+          done
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch unchanged release on the ARM-compatible Android 11 image
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          disable-animations: true
+          script: bash freenotes-check/launch.sh
