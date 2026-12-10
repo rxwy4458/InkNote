@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="inknote_primary">#655789</color>
+    <color name="inknote_on_primary">#fdf7ff</color>
+    <color name="inknote_primary_container">#d4c3fd</color>
+    <color name="inknote_on_primary_container">#493c6c</color>
+    <color name="inknote_secondary">#625c71</color>
+    <color name="inknote_on_secondary">#fdf7ff</color>
+    <color name="inknote_secondary_container">#e8def8</color>
+    <color name="inknote_on_secondary_container">#554f63</color>
+    <color name="inknote_tertiary">#7b5270</color>
+    <color name="inknote_on_tertiary">#fff7f9</color>
+    <color name="inknote_tertiary_container">#f4bfe3</color>
+    <color name="inknote_on_tertiary_container">#5f3956</color>
+    <color name="inknote_error">#a8364b</color>
+    <color name="inknote_on_error">#fff7f7</color>
+    <color name="inknote_error_container">#f97386</color>
+    <color name="inknote_on_error_container">#6e0523</color>
+    <color name="inknote_surface">#fdf7fe</color>
+    <color name="inknote_surface_dim">#ded8e4</color>
+    <color name="inknote_surface_bright">#fdf7fe</color>
+    <color name="inknote_surface_container_lowest">#ffffff</color>
+    <color name="inknote_surface_container_low">#f8f1fa</color>
+    <color name="inknote_surface_container">#f2ecf5</color>
+    <color name="inknote_surface_container_high">#ece6f0</color>
+    <color name="inknote_surface_container_highest">#e7e0ec</color>
+    <color name="inknote_on_surface">#34313a</color>
+    <color name="inknote_on_surface_variant">#615d68</color>
+    <color name="inknote_outline">#7d7983</color>
+    <color name="inknote_outline_variant">#b5b0bb</color>
+    <color name="inknote_inverse_surface">#0f0d12</color>
+    <color name="inknote_inverse_on_surface">#a09ba1</color>
+    <color name="inknote_inverse_primary">#d4c3fd</color>
+    <color name="inknote_scrim">#000000</color>
+    <color name="inknote_shadow">#000000</color>
+</resources>

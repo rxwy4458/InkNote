@@ -1,0 +1,48 @@
+name: Build InkNote Android UI
+
+on:
+  push:
+    branches: [android-native]
+    paths:
+      - 'android-native/**'
+      - '.github/workflows/build-native-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-read-only: true
+      - name: Check Android SDK
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
+          fi
+      - name: Test library search and sorting
+        run: |
+          classes=$(mktemp -d)
+          javac --release 17 -encoding UTF-8 -d "$classes" \
+            ui/src/main/java/io/inknote/nativeui/LibraryModel.java tests/LibraryModelChecks.java
+          java -cp "$classes" LibraryModelChecks
+      - name: Build Android library
+        run: gradle --no-daemon :ui:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InkNote-Native-UI-AAR
+          path: android-native/ui/build/outputs/aar/ui-release.aar
+          if-no-files-found: error
