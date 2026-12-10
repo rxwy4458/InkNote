@@ -13,8 +13,8 @@ public final class LibraryModel {
         TIME("时间画布", "自动记录日期和时间", 0xE192),
         PLAIN("普通画布", "可手动插入日期", 0xE746),
         MATRIX("二维模板画布", "模板 × 图层，滑动对比", 0xE53B),
-        DISCUSSION("帖子与评论", "多楼层逐层回复", 0xE0BF),
-        READER("阅读", "PDF · EPUB · TXT", 0xE666);
+        DISCUSSION("帖子与评论", "在画布上添加文字与评论", 0xE0BF),
+        READER("阅读", "导入 PDF 并批注", 0xE666);
 
         public final String title;
         public final String subtitle;

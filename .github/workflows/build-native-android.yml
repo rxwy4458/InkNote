@@ -1,4 +1,4 @@
-name: Build InkNote Android UI
+name: Build and test InkNote Android APK
 
 on:
   push:
@@ -12,9 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  android-ui:
+  android-apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: android-native
@@ -39,10 +39,38 @@ jobs:
           javac --release 17 -encoding UTF-8 -d "$classes" \
             ui/src/main/java/io/inknote/nativeui/LibraryModel.java tests/LibraryModelChecks.java
           java -cp "$classes" LibraryModelChecks
-      - name: Build Android library
-        run: gradle --no-daemon :ui:assembleRelease
+      - name: Build APK
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :ui:assembleRelease
+      - name: Verify APK metadata and signature
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk"
+          cp "$apk" app/build/outputs/apk/debug/InkNote-Android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: InkNote-Native-UI-AAR
-          path: android-native/ui/build/outputs/aar/ui-release.aar
+          name: InkNote-Android-APK
+          path: android-native/app/build/outputs/apk/debug/InkNote-Android.apk
           if-no-files-found: error
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and run Android smoke tests
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          disable-animations: true
+          script: gradle -p android-native --no-daemon :app:connectedDebugAndroidTest
+      - name: Save Android test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: InkNote-Android-tests
+          path: android-native/app/build/outputs/androidTest-results/connected/
+          if-no-files-found: ignore

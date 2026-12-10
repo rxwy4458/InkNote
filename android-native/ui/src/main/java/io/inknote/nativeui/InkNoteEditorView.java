@@ -20,6 +20,7 @@ import android.widget.TextView;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.EnumMap;
 
 /** Android view hierarchy for the InkNote editor, with a host-owned native ink surface. */
 public final class InkNoteEditorView extends LinearLayout {
@@ -118,6 +119,7 @@ public final class InkNoteEditorView extends LinearLayout {
     private final FrameLayout surface;
     private final TextView counter;
     private final TextView zoom;
+    private final EnumMap<Command, View> commandButtons = new EnumMap<>(Command.class);
     private LinearLayout toolbar;
     private View toolbarPanel;
     private SeekBar sizeSlider;
@@ -230,23 +232,39 @@ public final class InkNoteEditorView extends LinearLayout {
     }
 
     public void setPages(List<Thumbnail> pages, int activeIndex, int zoomPercent) {
-        counter.setText(pages.isEmpty() ? "" : (activeIndex + 1) + " / " + pages.size());
+        setPageWindow(pages, 0, activeIndex, pages.size());
+        setZoomPercent(zoomPercent);
+    }
+
+    public void setZoomPercent(int zoomPercent) {
         zoom.setText(zoomPercent + "%");
+    }
+
+    public void setCommandEnabled(Command command, boolean enabled) {
+        View button = commandButtons.get(command);
+        if (button != null) {
+            button.setEnabled(enabled);
+            button.setAlpha(enabled ? 1f : .36f);
+        }
+    }
+
+    public void setPageWindow(List<Thumbnail> pages, int first, int activeIndex, int total) {
+        counter.setText(pages.isEmpty() ? "" : (activeIndex + 1) + " / " + total);
         pageList.removeAllViews();
         for (int i = 0; i < pages.size(); i++) {
             Thumbnail thumbnail = pages.get(i);
-            int index = i;
+            int index = first + i;
             LinearLayout card = skin.column();
             skin.pad(card, 8, 8, 8, 8);
-            card.setBackground(skin.ripple(i == activeIndex ? skin.secondaryContainer : Color.TRANSPARENT, 16));
-            card.setSelected(i == activeIndex);
+            card.setBackground(skin.ripple(index == activeIndex ? skin.secondaryContainer : Color.TRANSPARENT, 16));
+            card.setSelected(index == activeIndex);
             ImageView image = new ImageView(getContext());
             image.setImageBitmap(thumbnail.bitmap);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setBackground(skin.round(Color.WHITE, 4));
             card.addView(image, skin.line(FILL, 128));
             skin.gap(card, 1, 6);
-            card.addView(skin.text((i + 1) + " · " + thumbnail.title, 12, skin.onSurface, 500));
+            card.addView(skin.text((index + 1) + " · " + thumbnail.title, 12, skin.onSurface, 500));
             card.setFocusable(true);
             card.setOnClickListener(ignored -> actions.openPage(index));
             pageList.addView(card, skin.line(FILL, WRAP));
@@ -460,6 +478,7 @@ public final class InkNoteEditorView extends LinearLayout {
         TextView button = skin.iconButton(icon, label, skin.onSurfaceVariant, Color.TRANSPARENT, 20,
                 () -> actions.command(command));
         bar.addView(button, skin.line(40, 40));
+        commandButtons.put(command, button);
     }
 
     private TextView labelButton(String title, int foreground, int background, int radius, Runnable run) {
