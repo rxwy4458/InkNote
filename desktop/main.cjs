@@ -43,12 +43,12 @@ else{
   protocol.handle('inknote',async request=>{
    try{const u=new URL(request.url);if(u.hostname!=='app'||request.method!=='GET')return new Response('Forbidden',{status:403});
     const pathname=decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname);
-    if(['/index.html','/app.mjs','/template-center.mjs','/icon.svg','/shelf.mjs','/folders.mjs','/transfer.mjs','/desktop.css'].includes(pathname)){
+    if(['/index.html','/app.mjs','/template-center.mjs','/icon.svg','/shelf.mjs','/folders.mjs','/core.mjs','/paper.mjs','/writing.mjs','/ruler.mjs','/transfer.mjs','/desktop.css'].includes(pathname)){
       const file=path.join(__dirname,'../windows',pathname.slice(1));
       return new Response(await fs.readFile(file),{headers:{'Content-Type':types[path.extname(file)],'X-Content-Type-Options':'nosniff'}});
     }
     // User-installed plugins: same origin as the app, files only from <app data>/plugins/<id>/.
-    const file=pathname.startsWith('/user-plugins/')?plugins.resolveUserFile(pathname):path.resolve(ROOT,'.'+pathname);
+    const file=pathname.startsWith('/user-plugins/')?plugins.resolveUserFile(pathname):path.resolve(ROOT,'.'+(pathname==='/base-core.mjs'?'/core.mjs':pathname==='/base-paper.mjs'?'/paper.mjs':pathname));
     if(!file||(!pathname.startsWith('/user-plugins/')&&!file.startsWith(ROOT+path.sep)))return new Response('Forbidden',{status:403});
     return new Response(await fs.readFile(file),{headers:{'Content-Type':types[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}});
    }catch{return new Response('Not found',{status:404});}

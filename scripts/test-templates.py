@@ -59,6 +59,24 @@ with sync_playwright() as pw:
    else:
     p.wait_for_selector('#workspace')
     print(p.locator('#workspace').evaluate('(e)=>[e.scrollLeft,e.scrollTop,e.scrollWidth,e.scrollHeight]'))
+    if module=='a4':
+     assert p.locator('#page-title').count()==0
+     act('toolbox');p.wait_for_selector('.gx-tools')
+     click('[data-tab=pen]');click('[data-nib=calligraphy]');shot('nib')
+     p.keyboard.press('Escape')
+     p.mouse.move(545,315);p.mouse.down();p.mouse.move(720,451,steps=18);p.mouse.up()
+     act('ruler');p.wait_for_selector('.gx-ruler')
+     handle=p.locator('.gx-ruler button').first.bounding_box()
+     x=handle['x']+13;y=handle['y']+13
+     p.mouse.move(x,y);p.mouse.down();p.mouse.move(x-45,y+105,steps=8);p.mouse.up()
+     assert not p.locator('.gx-ruler output').inner_text().startswith('0°')
+     shot('ruler');act('ruler')
+     click('.gx-append');p.wait_for_function("document.querySelector('#page-counter').textContent.includes('2 / 2')")
+     assert not p.locator('#modal[open]').count()
+     assert p.locator('#page-title').count()==0
+     shot('append')
+     act('undo');p.wait_for_function("document.querySelector('#page-counter').textContent.includes('1 / 1')")
+     p.wait_for_timeout(200)
     if module=='infinite':
      p.locator('#workspace').evaluate('(e)=>e.scrollTo(0,0)');p.wait_for_timeout(300)
      assert p.locator('#workspace').evaluate('(e)=>e.scrollTop>500 && e.scrollLeft>500')
