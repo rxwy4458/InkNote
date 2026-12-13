@@ -6,7 +6,7 @@ import {library,createMenu,glyph,bindSelection} from './shelf.mjs';
 import {transfer} from './transfer.mjs';
 import {icon} from './icons.mjs';
 import {writeZip,readZip,readEntry,isZip} from './bundle.mjs';
-import {renderInto,renderMath,storageFrom,sanitizeHtml,markdownToHtml,textToHtml,plainToHtml,richPlainText,extractMath,measureRich,prepareRich,cachedRaster,htmlToMarkdown,postHtml,postPlain} from './richtext.mjs';
+import {renderInto,renderMath,storageFrom,sanitizeHtml,looksLikeMarkdown,markdownToHtml,textToHtml,plainToHtml,richPlainText,extractMath,measureRich,prepareRich,cachedRaster,htmlToMarkdown,postHtml,postPlain} from './richtext.mjs';
 import {uid,escapeHTML as E,clamp,COLORS,MARKERS,newPage,bounds,inside,intersects,hitAnnotation,translate,drawAnnotation,distanceToSegment,PAPER,setRichPainter} from './core.mjs';
 setRichPainter(cachedRaster);
 import {store} from './storage.mjs';
@@ -24,7 +24,7 @@ import * as Native from './native.mjs';
 import {templateCenter} from './template-center.mjs';
 import {preset,instantiate,fromPage,applyStyle,restoreStyle,sortThreads} from './template-kit.mjs';
 import {extendPlane} from './infinite.mjs';
-export const APP_VERSION='1.1.4';
+export const APP_VERSION='1.1.5';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),view=$('#view'),modal=$('#modal'),modalForm=$('#modal-form');
@@ -34,7 +34,7 @@ const params=new URLSearchParams(location.search),EMBED=params.get('pane')==='sp
 const host=()=>EMBED?window.parent.__inknoteHost:null;
 // Android app (Capacitor): touch gestures, the back button, saving exports to the phone. Never true on the desktop.
 const NATIVE=Native.NATIVE&&!EMBED;
-const S={writing:config(),accent:{primary:'#65558f',tertiary:'#7e5260'},theme:null,toolbarDock:'top',scrollMode:'continuous',eraserMode:'stroke',eraserSize:18,clipboard:null,editingText:null,split:null,splitRatio:.5,docs:[],folders:[],folded:new Set(),view:'all',query:'',sort:'updated',list:false,active:null,tabs:[],page:0,tool:'pen',color:COLORS[0],marker:MARKERS[0],width:2.3,markerWidth:16,textSize:17,penOnly:false,zoom:1,sidebar:false,selection:new Set(),pdf:null,renderEpoch:0,find:[],findIndex:0,findQuery:'',findOpen:false,commentsOpen:false,commentDraft:null,activeThread:null,collapsedThreads:new Set()};
+const S={writing:config(),accent:{primary:'#65558f',tertiary:'#7e5260'},theme:null,toolbarDock:'top',scrollMode:'continuous',eraserMode:'stroke',eraserSize:18,clipboard:null,editingText:null,split:null,splitRatio:.5,docs:[],folders:[],folded:new Set(),view:'all',query:'',sort:'updated',list:false,active:null,tabs:[],page:0,tool:'pointer',color:COLORS[0],marker:MARKERS[0],width:2.3,markerWidth:16,textSize:17,penOnly:false,zoom:1,sidebar:false,selection:new Set(),pdf:null,renderEpoch:0,find:[],findIndex:0,findQuery:'',findOpen:false,commentsOpen:false,commentDraft:null,activeThread:null,collapsedThreads:new Set()};
 const history=new Map(),pending=new Map();let saveTimer,saveChain=Promise.resolve(),saving=0,saveError=false,gesture=null,textarea=null,importing=false,closing=false,thumbObserver,navigation=0,viewportObserver,viewportFrame;
 const doc=()=>S.docs.find(d=>d.id===S.active);
 const page=()=>doc()?.pages[S.page];
@@ -245,7 +245,7 @@ async function openDoc(id){
  if(switching){
   if(d.kind==='ebook'){S.priorTool??=S.tool;S.tool='pointer';}
   else if(S.priorTool){S.tool=S.priorTool;delete S.priorTool;}
-  if(d.kind==='pdf')S.tool='pen';
+  S.tool='pointer';
  }
  S.commentsOpen=S.panelPref||false;renderEditor();
  try{const pdf=await documentPdf(d,passwordPrompt);if(S.active!==id||ticket!==navigation)return;S.pdf=pdf;await releasePdfs(id);if(ticket!==navigation)return;if(NATIVE)nativeFitZoom();await showPage();await renderThumbnails();}
@@ -375,7 +375,7 @@ function selectionLayer(){
  const host=$('#page-wrapper'),q=page();
  if(!host||!q)return;
  const ws=$('#workspace');
- ws.classList.toggle('allow-selection',(!!q.reading||['pen','pointer'].includes(S.tool))&&!textarea);
+ ws.classList.toggle('allow-selection',(!!q.reading||['hand','pointer'].includes(S.tool))&&!textarea);
  if(!q.infinite){const pdf=S.pdf,zoom=S.zoom;run(()=>mountText(host,q,pdf,zoom,enableReadingSelection));}
  else host.querySelector('.ink-select')?.remove();
 }
@@ -452,7 +452,7 @@ function enableReadingSelection(root){
  }
  root.addEventListener('pointerdown',e=>{
   if(e.button!==0||root.closest('.editing'))return;
-  if(!root.closest('.ink-select')?.q?.reading&&((e.pointerType==='pen'&&S.tool!=='pointer')||e.altKey)){
+  if(!root.closest('.ink-select')?.q?.reading&&((e.pointerType==='pen'&&!['pointer','hand'].includes(S.tool))||e.altKey)){
    getSelection().removeAllRanges();e.stopPropagation();
    if(root.closest('.page-ghost'))ghostPointerDown(e);else pointerDown(e);
    return;
@@ -632,7 +632,7 @@ function selectionRect(a,b){return{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Mat
 function selectionBounds(){const bs=page().annotations.filter(a=>S.selection.has(a.id)).map(bounds);if(!bs.length)return null;const x=Math.min(...bs.map(b=>b.x)),y=Math.min(...bs.map(b=>b.y));return{x,y,w:Math.max(...bs.map(b=>b.x+b.w))-x,h:Math.max(...bs.map(b=>b.y+b.h))-y};}
 function pointerDown(e){
  if(!page()||e.button!==0||gesture||textarea)return;if(S.penOnly&&e.pointerType!=='pen'&&!['pointer','hand'].includes(S.tool)&&!page().reading)return;
- if(!$('#page-loading').hidden)return;e.preventDefault();let p=point(e);const tool=page().reading?'hand':S.tool==='pointer'?'lasso':e.pointerType==='pen'&&S.tool==='hand'&&page().sourceIndex!=null?'pen':S.tool;
+ if(!$('#page-loading').hidden)return;e.preventDefault();let p=point(e);const tool=page().reading?'hand':S.tool==='pointer'?'lasso':S.tool;
  const tape=page().annotations.findLast(a=>a.tape&&hitAnnotation(a,p,0));
  if(tape&&['hand','tape','pen'].includes(tool)){const before=pageSnapshot();tape.open=!tape.open;remember(before);redrawPage();return;}
  const snap=(tool==='pen'||tool==='marker')?ruler?.snap(e,p):null;
@@ -1030,6 +1030,11 @@ function autoMath(root){
   n.replaceWith(frag);}
  renderMath(root);
 }
+function formattedPaste(text='',html=''){
+ const src=text.replace(/^([ ]{0,3})\\-(?=[ \t])/gm,'$1-');
+ if(looksLikeMarkdown(src))return markdownToHtml(src);
+ return html.trim()?sanitizeHtml(html):plainToHtml(text);
+}
 function insertRichHtml(inner,html){
  inner.focus({preventScroll:true});document.execCommand('insertHTML',false,html);renderMath(inner);
 }
@@ -1053,7 +1058,7 @@ function bindRichEditor(el,inner){
   e.preventDefault();e.stopPropagation();
   const dt=e.clipboardData,html=dt.getData('text/html'),text=dt.getData('text/plain');
   if(textarea?.pastePlain){textarea.pastePlain=false;insertPlain(inner,text);return;}
-  insertRichHtml(inner,html&&html.trim()?sanitizeHtml(html):textToHtml(text));
+  insertRichHtml(inner,formattedPaste(text,html));
  };
  inner.ondrop=e=>{e.preventDefault();e.stopPropagation();const drop=captureDrop(e.dataTransfer);caretAt(e.clientX,e.clientY);const range=getSelection().rangeCount?getSelection().getRangeAt(0).cloneRange():null;run(async()=>{const html=await richFromDrop(drop);if(!html||!textarea)return;inner.focus({preventScroll:true});if(range){const s=getSelection();s.removeAllRanges();s.addRange(range);}insertRichHtml(inner,html);});};
  inner.ondragover=e=>{e.preventDefault();e.stopPropagation();};
@@ -1110,8 +1115,9 @@ async function pasteInto(inner,plain){
   const data=await navigator.clipboard.read();
   if(!inner.isConnected||!inner.isContentEditable)return;
   for(const item of data){
-   if(!plain&&item.types.includes('text/html')){insertRichHtml(inner,sanitizeHtml(await (await item.getType('text/html')).text()));return;}
-   if(item.types.includes('text/plain')){insertPlain(inner,await (await item.getType('text/plain')).text());return;}
+   const get=async type=>item.types.includes(type)?(await item.getType(type)).text():'';
+   const text=await get('text/plain'),html=plain?'':await get('text/html');
+   if(text||html){if(plain)insertPlain(inner,text);else insertRichHtml(inner,formattedPaste(text,html));return;}
   }
  }catch{toast(plain?'按 Ctrl+Shift+V 粘贴纯文本':'按 Ctrl+V 保留格式粘贴');}
 }
@@ -1213,7 +1219,7 @@ function captureDrop(dt){return {files:[...(dt.files||[])],html:dt.getData('text
 async function richFromDrop(drop){
  const files=drop.files.filter(f=>/\.(md|markdown|txt)$/i.test(f.name)&&f.size<20*1024*1024);
  if(files.length){const parts=[];for(const f of files)parts.push(/\.txt$/i.test(f.name)?textToHtml(await f.text()):markdownToHtml(await f.text()));return parts.join('');}
- if(drop.html&&drop.html.trim())return sanitizeHtml(drop.html);if(drop.text&&drop.text.trim())return textToHtml(drop.text);return '';
+ return drop.html||drop.text?formattedPaste(drop.text,drop.html):'';
 }
 // Paste or drop formatted content straight onto the page (not into a box): a new box is made for it.
 function addRichBox(html,at){
@@ -2442,7 +2448,11 @@ document.addEventListener('paste',e=>{
  try{const raw=dt.getData(CLIP_TYPE);if(raw)items=JSON.parse(raw);}catch{}
  if(Array.isArray(items)&&items.length){e.preventDefault();S.clipboard=items.filter(a=>['pen','marker','text','rect','rich'].includes(a?.type));if(S.clipboard.some(a=>a.type==='rich'))S.clipboard=S.clipboard.map(a=>a.type==='rich'?{...a,html:sanitizeHtml(a.html)}:a);pasteClipboard();return;}
  const html=dt.getData('text/html'),text=dt.getData('text/plain');
- if(html&&html.trim()||text&&text.trim()){e.preventDefault();addRichBox(html&&html.trim()?sanitizeHtml(html):textToHtml(text),lastCanvasPoint());toast('已粘贴为文本框，格式已保留');return;}
+ if(html&&html.trim()||text&&text.trim()){e.preventDefault();const content=formattedPaste(text,html);
+  if(canFlow()&&(S.tool!=='text'||S.writing.body)){
+   startText(lastCanvasPoint(),page().annotations.find(a=>a.flow),null,true);
+   insertRichHtml(richEls.get(textarea.id).querySelector('.rich'),content);
+  }else addRichBox(content,lastCanvasPoint());return;}
  if(S.clipboard?.length){e.preventDefault();pasteClipboard();}
 });
 let lastPointer=null;window.addEventListener('pointermove',e=>{lastPointer={clientX:e.clientX,clientY:e.clientY};},{passive:true});
@@ -2450,7 +2460,7 @@ function lastCanvasPoint(){const ws=$('#workspace');if(!lastPointer||!ws||!page(
 window.addEventListener('beforeunload',e=>{finishText();if(!closing&&(pending.size||saving)){void flush();e.preventDefault();e.returnValue='';}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')run(flush);});
 function makeGuide(){return{id:uid(),title:'把想法，写下来',kind:'notebook',color:'olive',guide:true,folder:'',createdAt:Date.now(),updatedAt:Date.now(),favorite:true,lastPage:0,pages:[0,1,2].map(i=>({...newPage('guide'),guide:i}))};}
-async function loadToolSettings(){const saved=await store.setting('inkOptions');if(saved)applyTools({...saved,tool:'pen'});const sm=await store.setting('scrollMode');if(sm==='single'||sm==='continuous')S.scrollMode=sm;const dock=await store.setting('toolbarDock');if(DOCKS.includes(dock))S.toolbarDock=dock;const mode=await store.setting('eraserMode');if(mode==='partial'||mode==='stroke')S.eraserMode=mode;const r=+await store.setting('splitRatio');if(r>=.25&&r<=.75)S.splitRatio=r;}
+async function loadToolSettings(){const saved=await store.setting('inkOptions');if(saved)applyTools({...saved,tool:'pointer'});const sm=await store.setting('scrollMode');if(sm==='single'||sm==='continuous')S.scrollMode=sm;const dock=await store.setting('toolbarDock');if(DOCKS.includes(dock))S.toolbarDock=dock;const mode=await store.setting('eraserMode');if(mode==='partial'||mode==='stroke')S.eraserMode=mode;const r=+await store.setting('splitRatio');if(r>=.25&&r<=.75)S.splitRatio=r;}
 // The right-hand split pane is this same page in an iframe, opened with ?pane=split&doc=ID.
 async function initEmbedded(){
  document.body.classList.add('embedded');try{if(window.parent.desktop)document.body.classList.add('caption-space');}catch{}

@@ -2,7 +2,7 @@ const nibs={pen:'钢笔',dash:'虚线笔',calligraphy:'书法笔',speed:'速度�
 const shapes={rect:'矩形',oval:'椭圆',triangle:'三角形',line:'直线',arrow:'箭头',diamond:'菱形'};
 const extra={freeSelect:'自由套索',shot:'区域截图',tape:'遮挡胶带',room:'插入空间',image:'插入图片',markup:'PDF 标记',box:'文本框'};
 const defaults={nib:'pen',pressure:true,sensitivity:.65,speed:1,angle:42,dash:9,gap:6,opacity:1,stabilizer:.12,
- fixed:false,shape:'rect',fill:false,high:.38,square:false,straight:false,taper:.05,mark:'highlight',erase:'ink',body:false,marginMm:13};
+ fixed:false,shape:'rect',fill:false,high:.38,square:false,straight:false,taper:.05,mark:'highlight',erase:'ink',body:true,marginMm:13};
 export const config=()=>({...defaults});
 export function readConfig(input){
  const c=config();if(!input)return c;
