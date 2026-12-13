@@ -33,6 +33,14 @@ pattern 取 none、lines、grid、dots。spacingMm 为 3–32 整数。paper 和
 
 从 app/template-kit.mjs 的模块注册示例开始。模块负责默认值、字段校验和创建参数。用 windows/template-center.mjs 接入选项。新增交互逻辑遵守现有 plugin-host 的插件生命周期，挂载与释放资源成对。只在两端都具备相同语义时声明可互通。运行 npm run check、npm test、npm run dist:win。
 
+## 1.1.1 编辑器约定
+
+Android 二维画布由 `core/model/MatrixGrid.kt` 保存模板和图层。当前层在 `Page.items` 上编辑。切换前用 `snapshot` 保存现场，通过 `Editor.matrixEdit` 记录撤销。合成、缩略图与 PDF 导出读取 `visibleItems`。套索和橡皮只操作当前层。图层入口在 `ui/MatrixRail.kt`，复用主编辑器的工具和触控逻辑。
+
+`DocumentCodec` 将图层写入 `matrix_v1`。`format/LegacyMatrix.kt` 读取 1.1.0 的网页画布数据，转换成功后才移除旧字段。需要保留旧版读取路径。测试包括 MatrixNoteTest、StudySmoke 中的旧笔记转换、书写、常驻、切换和撤销。插件安装文件继续沿用 1.1.0 格式。
+
+Windows 笔尖及设置由 `windows/writing.mjs` 管理，绘制经 `windows/core.mjs`，直尺用 `windows/ruler.mjs`。有限纸的背景统一从 `windows/paper.mjs` 绘制。更改模块地址时同步检查 `desktop/main.cjs` 和 `scripts/serve.mjs` 的映射。普通加页、末页上拉和正文续页共用 `samePaper`，只继承纸面设置。正文按页保存在富文本对象中，结束编辑时向后分页。保留其他页的手写和独立文本框。运行 `python scripts/test-templates.py` 检查笔栏、旋转、翻页、正文、撤销和 PDF。
+
 ## 提交验收
 
 在一端导出，在另一端导入后再导出，比较解析后的字段。分别修改两个实例并重开，检查原预设完整。给无限平面加入 pageSize、给讨论加入 pattern，二者都应被拒绝。打开旧资料，检查相同内容仍可编辑。附上测试命令、平台、构建编号和兼容说明。
