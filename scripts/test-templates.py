@@ -22,30 +22,43 @@ with sync_playwright() as pw:
   start();shot('home')
   assert p.locator('.gx-logo img').first.evaluate('async img=>{await img.decode();return img.naturalWidth===256}')
   p.locator('#file-input').set_input_files({'name':'Reader.txt','mimeType':'text/plain','buffer':('文字选择测试 Hello world. '*600).encode()})
-  click('#pick-text');p.wait_for_selector('.ink-select span')
-  click('#book-aa');p.wait_for_selector('.book-flow')
   p.context.grant_permissions(['clipboard-read','clipboard-write'])
-  area=p.locator('.book-flow').bounding_box()
-  p.mouse.move(area['x']+38,area['y']+14);p.mouse.down()
-  p.mouse.move(area['x']+210,area['y']+84,steps=13);p.mouse.up()
-  assert len(p.evaluate('()=>getSelection().toString()'))>10
+  def write_over_text(box):
+   session=p.context.new_cdp_session(p)
+   x,y=box['x']+6,box['y']+box['height']/2
+   x0,y0=p.locator('#ink-canvas').evaluate("(c,[x,y])=>{let b=c.getBoundingClientRect();return [(x-b.x)*c.width/b.width,(y-b.y)*c.height/b.height]}",[x,y])
+   def pixels():
+    return p.locator('#ink-canvas').evaluate("(c,[x,y])=>c.getContext('2d').getImageData(x-2,y-6,40,14).data.some(v=>v>0)",[x0,y0])
+   assert not pixels()
+   for kind,dx in [('mousePressed',0),('mouseMoved',18),('mouseMoved',36),('mouseReleased',50)]:
+    session.send('Input.dispatchMouseEvent',dict(type=kind,pointerType='pen',x=x+dx,y=y,button='left',buttons=0 if kind=='mouseReleased' else 1,force=.65,clickCount=1))
+   session.detach()
+   p.wait_for_timeout(200)
+   assert pixels(), 'Pen did not write through the text layer'
+  def select_line():
+   line=p.locator('#page-wrapper .ink-select span').first
+   line.wait_for()
+   box=line.bounding_box()
+   p.mouse.move(box['x']+1,box['y']+box['height']/2);p.mouse.down()
+   p.mouse.move(box['x']+box['width']-1,box['y']+box['height']/2,steps=18);p.mouse.up()
+   p.keyboard.press('Control+c')
+   return box
+  box=select_line()
+  assert 'Hello world' in p.evaluate('()=>navigator.clipboard.readText()')
   shot('reader-selection')
-  click('#book-copy')
-  assert len(p.evaluate('()=>navigator.clipboard.readText()'))>10
-  click('#larger');expect(p.locator('.book-window header output')).to_have_text('22')
-  click('#after');expect(p.locator('.book-window footer output')).to_contain_text('2 /')
-  p.select_option('.book-window select','scroll')
-  shot('reading');click('#back');act('home');p.wait_for_selector('.gx-new')
+  write_over_text(box)
+  shot('book-ink')
+  click('#larger');expect(p.locator('#reader-size')).to_have_text('18')
+  assert p.locator('#page-wrapper .ink-select span').first.bounding_box()['height']>box['height']
+  assert p.locator('#ink-canvas').evaluate("c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)")
+  act('scroll-mode');act('next');expect(p.locator('#page-counter')).to_contain_text('2 /')
+  act('scroll-mode');shot('reading');act('home');p.wait_for_selector('.gx-new')
   pdf=bytes(p.evaluate("""async()=>{const file=await PDFLib.PDFDocument.create();file.addPage().drawText('Select these words',{x:50,y:600});return Array.from(await file.save())}"""))
   p.locator('#file-input').set_input_files({'name':'select.pdf','mimeType':'application/pdf','buffer':pdf})
-  click('#pick-text');p.wait_for_selector('.ink-select span')
-  box=p.locator('.ink-select span').first.bounding_box()
-  p.mouse.move(box['x']+1,box['y']+9);p.mouse.down()
-  p.mouse.move(box['x']+box['width']-1,box['y']+9,steps=18);p.mouse.up()
-  p.keyboard.press('Control+c')
+  box=select_line()
   assert 'Select these words' in p.evaluate('()=>navigator.clipboard.readText()')
   assert 'Select these words' in p.evaluate('()=>getSelection().toString()')
-  shot('select');act('home');p.wait_for_selector('.gx-new')
+  shot('select');write_over_text(box);shot('pdf-pen');act('home');p.wait_for_selector('.gx-new')
   print('Selectable PDF, reader type size and page turning passed',flush=True)
   modules=('infinite','free','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]
@@ -157,6 +170,16 @@ with sync_playwright() as pw:
      expect(p.locator('.rich-box .rich').first).to_contain_text('位置测试')
      assert p.locator('.rich-box .rich').first.evaluate("el=>Array.from(el.querySelectorAll('*')).some(e=>getComputedStyle(e).fontSize==='32px')"),'Size was not saved'
      act('undo');p.wait_for_timeout(300)
+     p.mouse.click(565,350)
+     rich=p.locator('.rich-box.editing:not(.gx-body) .rich')
+     rich.wait_for()
+     p.evaluate("""async()=>navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob(['Alpha'],{type:'text/plain'}),'text/html':new Blob(['<b>Alpha</b>'],{type:'text/html'})})])""")
+     p.keyboard.press('Control+v')
+     expect(rich.locator('b,strong').first).to_have_text('Alpha')
+     p.keyboard.press('Control+a');p.keyboard.press('Control+Shift+v')
+     expect(rich).to_have_text('Alpha')
+     expect(rich.locator('b,strong')).to_have_count(0)
+     p.keyboard.press('Escape')
      print('Paragraph pagination, text box positioning and undo passed',flush=True)
     if module=='infinite':
      p.locator('#workspace').evaluate('(e)=>e.scrollTo(0,0)');p.wait_for_timeout(300)

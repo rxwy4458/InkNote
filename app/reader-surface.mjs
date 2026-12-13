@@ -1,0 +1,35 @@
+import {TextLayer} from './vendor/pdf.min.mjs';
+
+// One selectable surface per visible page. PDF.js handles glyph metrics, transforms and RTL.
+export async function mountText(host,q,pdf,zoom,bind){
+ const old=host.querySelector('.ink-select');
+ if(old?.q===q&&old.zoom===zoom&&old.pdf===pdf)return;
+ old?.remove();
+ if(!q.reading&&q.sourceIndex==null&&!q.annotations.some(a=>a.type==='text'))return;
+ const layer=document.createElement('div');
+ layer.className='ink-select';
+ Object.assign(layer,{q,zoom,pdf});
+ bind(layer);
+ host.append(layer);
+ function line(b){
+  const span=document.createElement('span');
+  span.textContent=b.text;
+  Object.assign(span.style,{left:b.x*zoom+'px',top:b.y*zoom+'px',
+   font:(b.heading?'600 ':'')+b.size*zoom+'px "Segoe UI","Microsoft YaHei",sans-serif'});
+  layer.append(span);
+  if(b.end!==false)layer.append(document.createElement('br'));
+ }
+ for(const b of q.reading?.blocks||[])if(b.type==='line')line(b);
+ for(const b of q.annotations)if(b.type==='text')line(b);
+ if(q.sourceIndex==null||!pdf)return;
+ const source=await pdf.getPage(q.sourceIndex+1);
+ if(!layer.isConnected)return;
+ const viewport=source.getViewport({scale:zoom});
+ const container=document.createElement('div');
+ container.className='textLayer';
+ container.style.setProperty('--scale-factor',zoom);
+ container.style.setProperty('--total-scale-factor',zoom*(source.userUnit||1));
+ layer.prepend(container);
+ const task=new TextLayer({textContentSource:source.streamTextContent(),container,viewport});
+ await task.render();
+}

@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {paginateBook} from '../app/ebooks.mjs';
+import {resizeBook} from '../app/reader-layout.mjs';
+
+const fake={font:'',measureText(s){return {width:Array.from(s).length*parseFloat(this.font)*.55}}};
+const adapters={createCanvas:()=>({getContext:()=>fake})};
+test('reflow preserves words, ink, replies, inserted paper, and the original undo snapshot',async()=>{
+ const text='Reading words 你好 '.repeat(1000),book={title:'A',chapters:[{title:'chapter',blocks:[{type:'paragraph',text}]}]};
+ const pages=await paginateBook(book,adapters);
+ const item={id:'a',type:'pen',points:[{x:54,y:93},{x:84,y:112}],width:1};
+ pages[2].annotations.push(item);
+ pages[2].bookmark=true;
+ pages[2].comments=[{threadId:'b',id:'b',parentId:null,anchor:{x:54,y:93,annotationIds:['a']}},{parentId:'b',threadId:'b',id:'c'}];
+ pages.push({title:'added',annotations:[]});
+ const before=structuredClone(pages);
+ const after=await resizeBook(pages,2,24,adapters);
+ assert.deepEqual(pages,before);
+ assert.ok(after.pages.length>pages.length);
+ assert.equal(after.pages.at(-1).title,'added');
+ const blocks=after.pages.flatMap(p=>p.reading?.blocks||[]);
+ assert.equal(blocks.map(b=>b.text).join(''),text);
+ assert.equal(blocks[0].size,24);
+ assert.ok(blocks.every(b=>!b.text.endsWith('Readi')));
+ assert.equal(after.pages.flatMap(p=>p.annotations).length,1);
+ const q=after.pages[after.index];
+ assert.equal(q.annotations[0].id,'a');
+ assert.equal(q.comments.length,2);
+ assert.ok(q.bookmark);
+});

@@ -142,27 +142,27 @@ body .gx-ruler[hidden],.editor [data-action=add-page][hidden],.editor [data-acti
 
 .rich-box.gx-body .rich-resize,.rich-box.gx-body .rich-grip{display:none!important}
 .gx-tools p{font-size:13px;line-height:1.6;color:var(--gx-sub)}
-.ink-select{position:absolute;inset:0;z-index:21;overflow:hidden}
-.ink-select,.ink-select *,.book-flow,.book-flow *{user-select:text!important;-webkit-user-select:text!important;cursor:text}
-.ink-select *{color:transparent!important;transform-origin:0 0!important;background:transparent!important}
-.ink-select>span{position:absolute;white-space:pre;line-height:1!important}
+/* PDF.js 5 text runs and native ebook lines share the same hit-testing rules. */
+.ink-select{position:absolute;inset:0;z-index:2;overflow:clip;pointer-events:none;line-height:1;text-size-adjust:none}
+.ink-select span,.ink-select br{position:absolute;color:transparent;white-space:pre;line-height:1!important;transform-origin:0 0;cursor:text;touch-action:pan-y}
+.ink-select,.ink-select *,.allow-selection .rich-box .rich,.allow-selection .rich-box .rich *{user-select:text!important;-webkit-user-select:text!important;-webkit-app-region:no-drag}
+.allow-selection .ink-select span:not(.markedContent),.allow-selection .rich-box:not(.editing) .rich{pointer-events:auto;cursor:text}
 .ink-select *::selection{color:transparent;background:#3996e858!important}
-#pick-text,#book-aa{padding:5px 8px;color:var(--gx-blue);white-space:nowrap;border-radius:7px}
-#pick-text[aria-pressed=true],#book-aa{background:var(--gx-soft)}
-dialog.book-window[open]{display:flex;flex-direction:column;position:fixed;inset:0;margin:auto;width:100vw;height:100vh;max-width:none;max-height:none;background:var(--gx-bg);color:var(--gx-ink);border:none;border-radius:0;padding:0;overflow:hidden}
-.book-window header,.book-window footer{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px;background:var(--gx-side)}
-.book-window strong{max-width:40vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.book-window button,.book-window select{color:var(--gx-blue);background:var(--gx-bg);padding:8px 13px;border-radius:8px}
-.book-flow{position:relative;margin:28px auto;flex:1;min-height:0;width:min(760px,86vw);overflow:hidden;column-count:1;column-fill:auto;column-gap:0;line-height:1.8;outline:none;overflow-wrap:anywhere;white-space:normal;font-family:Georgia,"Microsoft YaHei",serif}
-.book-flow.scrolling{column-count:auto;overflow-y:auto}
-.book-flow p,.book-flow h2{margin:0 4% .75em;white-space:pre-wrap}
-.book-flow img{display:block;max-width:94%;max-height:65vh;margin:auto}
-.book-flow [data-page]{display:block;height:0}
-.book-flow ::selection{background:#97d2ff;color:#142330}
-#pick-copy{color:var(--gx-blue);padding:4px 7px}
-#pick-text[aria-pressed=false]+#pick-copy{display:none}
-.book-flow,.ink-select,.book-flow *, .ink-select *{pointer-events:auto;-webkit-app-region:no-drag;touch-action:pan-y}
-.book-flow ::selection,.book-flow::selection,.rich-box.editing ::selection{background:#8cbfe9!important;color:#10223b!important}
+.ink-select .textLayer{position:absolute;inset:0;transform-origin:0 0;--min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size))}
+.ink-select .textLayer .markedContent{display:contents}
+.ink-select .textLayer span:not(.markedContent){
+ font-size:calc(var(--text-scale-factor) * var(--font-height,1px));
+ transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1)) scale(calc(1 / var(--min-font-size)))
+}
+.ink-select .textLayer[data-main-rotation="90"]{transform:rotate(90deg) translateY(-100%)}
+.ink-select .textLayer[data-main-rotation="180"]{transform:rotate(180deg) translate(-100%,-100%)}
+.ink-select .textLayer[data-main-rotation="270"]{transform:rotate(270deg) translateX(-100%)}
+#pick-copy,.reader-type button{color:var(--gx-blue);padding:4px 8px;border-radius:6px;white-space:nowrap}
+#pick-copy[hidden]{display:none!important}
+.reader-type{display:flex;align-items:center;gap:2px;border-radius:8px;background:var(--gx-soft);margin-right:6px;font-size:13px}
+.reader-type output{font-variant-numeric:tabular-nums;min-width:2ch;text-align:center}
+.reader-type button:hover{background:var(--gx-bg)}
+.rich-box .rich ::selection,.rich-box .rich::selection{background:#8cbfe9!important;color:#10223b!important}
 .rich-box.editing .rich{border-radius:0;box-shadow:0 0 0 calc(1px / var(--z)) #9cabbc;background:var(--gx-bg)}
 .rich-box.editing .rich-grip{top:calc(-17px / var(--z));height:calc(16px / var(--z));background:#dfe4ea;border-radius:3px 3px 0 0;cursor:move}
 .rich-box.editing .rich-grip::after{content:"";display:block;position:absolute;top:50%;left:50%;width:calc(24px / var(--z));height:calc(3px / var(--z));transform:translate(-50%,-50%);background:radial-gradient(circle,#657487 1px,transparent 1.4px) 0 50%/calc(5px / var(--z)) 100%}

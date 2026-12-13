@@ -103,10 +103,25 @@ export async function paginateBook(book,adapters={}){
   if(block.type==='image'){
    const image=await loadImage(block.src),ratio=Math.min(contentWidth/image.width,(bottom-110)/image.height,1.5),w=image.width*ratio,h=image.height*ratio;if(y+h>bottom&&current.reading.blocks.length)next(chapter.title);current.reading.blocks.push({type:'image',src:block.src,x:margin+(contentWidth-w)/2,y,w,h});y+=h+20;continue;
   }
-  const size=block.type==='heading'?23:15.5,lineHeight=block.type==='heading'?36:27;ctx.font=`${block.type==='heading'?'600 ':''}${size}px "Segoe UI","Microsoft YaHei",sans-serif`;let line='';const lines=[];
-  for(const ch of [...block.text]){if(ctx.measureText(line+ch).width>contentWidth&&line){lines.push(line);line='';}line+=ch;}if(line)lines.push(line);
+  const base=adapters.fontSize||15.5,size=block.type==='heading'?Math.round(base*1.48):base,lineHeight=block.type==='heading'?Math.round(base*2.32):Math.round(base*1.74);ctx.font=`${block.type==='heading'?'600 ':''}${size}px "Segoe UI","Microsoft YaHei",sans-serif`;let line='';const lines=[];
+  // Wrap at word boundaries; allow Chinese characters and long URLs to break.
+  const parts=block.text.match(/[a-zA-Z0-9À-ɏА-я_’'-]+[ \t]*|./gsu)||[];
+  const widths=new Map();
+  let used=0;
+  for(const part of parts){
+   if(!widths.has(part))widths.set(part,ctx.measureText(part).width);
+   const w=widths.get(part);
+   if(used+w>contentWidth&&line){lines.push(line);line='';used=0;}
+   if(w<=contentWidth){line+=part;used+=w;continue;}
+   for(const ch of part){
+    const cw=ctx.measureText(ch).width;
+    if(used+cw>contentWidth&&line){lines.push(line);line='';used=0;}
+    line+=ch;used+=cw;
+   }
+  }
+  if(line)lines.push(line);
   if(block.type==='heading'&&y+lineHeight*2>bottom&&current.reading.blocks.length)next(chapter.title);
-  for(const t of lines){if(y+lineHeight>bottom)next(chapter.title);current.reading.blocks.push({type:'line',text:t,x:margin,y,size,heading:block.type==='heading'});y+=lineHeight;}y+=block.type==='heading'?13:12;
+  for(const [i,t] of lines.entries()){if(y+lineHeight>bottom)next(chapter.title);current.reading.blocks.push({type:'line',text:t,x:margin,y,size,heading:block.type==='heading',end:i===lines.length-1});y+=lineHeight;}y+=block.type==='heading'?13:12;
  }}
  return pages;
 }
@@ -119,6 +134,6 @@ export async function drawReadingPage(ctx,page,scale=1,adapters={}){
 export function validateReading(value){
  if(!value||typeof value.bookTitle!=='string'||typeof value.chapter!=='string'||!Array.isArray(value.blocks)||value.blocks.length>600)throw new Error('备份中的电子书页面无效');
  const finite=n=>Number.isFinite(n)&&n>=0&&n<=20000;
- const blocks=value.blocks.map(b=>{if(!finite(b.x)||!finite(b.y))throw new Error('电子书页面位置无效');if(b.type==='line'&&typeof b.text==='string'&&b.text.length<2000&&finite(b.size))return {type:'line',text:b.text,x:b.x,y:b.y,size:b.size,heading:!!b.heading};if(b.type==='image'&&typeof b.src==='string'&&b.src.length<17*1024*1024&&/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z\d+/=]+$/i.test(b.src)&&finite(b.w)&&finite(b.h))return {type:'image',src:b.src,x:b.x,y:b.y,w:b.w,h:b.h};throw new Error('电子书页面元素无效');});
+ const blocks=value.blocks.map(b=>{if(!finite(b.x)||!finite(b.y))throw new Error('电子书页面位置无效');if(b.type==='line'&&typeof b.text==='string'&&b.text.length<2000&&finite(b.size))return {type:'line',text:b.text,x:b.x,y:b.y,size:b.size,heading:!!b.heading,...(typeof b.end==='boolean'?{end:b.end}:{})};if(b.type==='image'&&typeof b.src==='string'&&b.src.length<17*1024*1024&&/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z\d+/=]+$/i.test(b.src)&&finite(b.w)&&finite(b.h))return {type:'image',src:b.src,x:b.x,y:b.y,w:b.w,h:b.h};throw new Error('电子书页面元素无效');});
  return {bookTitle:value.bookTitle.slice(0,300),chapter:value.chapter.slice(0,300),number:Number.isInteger(value.number)&&value.number>0?value.number:1,blocks};
 }
