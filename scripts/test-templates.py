@@ -20,6 +20,7 @@ with sync_playwright() as pw:
   p.goto('http://127.0.0.1:43877');p.wait_for_timeout(500)
  try:
   start();shot('home')
+  assert p.locator('.gx-logo img').first.evaluate('async img=>{await img.decode();return img.naturalWidth===156}')
   modules=('infinite','free','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]
   act('settings');click('#gx-manage')
@@ -61,6 +62,9 @@ with sync_playwright() as pw:
     print(p.locator('#workspace').evaluate('(e)=>[e.scrollLeft,e.scrollTop,e.scrollWidth,e.scrollHeight]'))
     if module=='a4':
      assert p.locator('#page-title').count()==0
+     def paperPixels():
+      return p.locator('#pdf-canvas').evaluate('c=>c.toDataURL()')
+     firstPaper=paperPixels()
      act('toolbox');p.wait_for_selector('.gx-tools')
      click('[data-tab=pen]');click('[data-nib=calligraphy]');shot('nib')
      p.keyboard.press('Escape')
@@ -74,6 +78,8 @@ with sync_playwright() as pw:
      click('.gx-append');expect(p.locator('#page-counter')).to_have_text('2 / 2')
      assert not p.locator('#modal[open]').count()
      assert p.locator('#page-title').count()==0
+     p.wait_for_timeout(300)
+     assert paperPixels()==firstPaper,'New page background must match source pixels'
      shot('append')
      act('undo');expect(p.locator('#page-counter')).to_have_text('1 / 1')
      p.wait_for_timeout(300)

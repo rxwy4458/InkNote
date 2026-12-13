@@ -14,6 +14,24 @@ try {
  foreach ($file in @('InkNote.exe','resources\app.asar','chrome_100_percent.pak','icudtl.dat')) {
   if (-not (Test-Path -LiteralPath (Join-Path $installPath $file))) { throw "Missing installed file: $file" }
  }
+ Add-Type -AssemblyName System.Drawing
+ foreach ($exe in @($Installer, (Join-Path $installPath 'InkNote.exe'))) {
+  $fileIcon = [Drawing.Icon]::ExtractAssociatedIcon($exe)
+  $bitmap = $fileIcon.ToBitmap()
+  $yellow = 0
+  $blue = 0
+  for ($y=0; $y -lt $bitmap.Height; $y++) {
+   for ($x=0; $x -lt $bitmap.Width; $x++) {
+    $p = $bitmap.GetPixel($x,$y)
+    if ($p.R -gt 215 -and $p.G -gt 150 -and $p.B -lt 170) { $yellow++ }
+    if ($p.B -gt 170 -and $p.R -lt 120) { $blue++ }
+   }
+  }
+  $bitmap.Dispose()
+  $fileIcon.Dispose()
+  if ($yellow -lt 10 -or $blue -lt 4) { throw "Missing note or pen in $exe" }
+  Write-Host "Verified note and pen icon in $exe"
+ }
  $appProcess = Start-Process -FilePath (Join-Path $installPath 'InkNote.exe') -ArgumentList @('--smoke-test-output', ('"{0}"' -f $report)) -PassThru
  if (-not $appProcess.WaitForExit(45000)) { throw 'Installed app did not finish the startup smoke test.' }
  if ($appProcess.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Installed app failed to report renderer readiness.' }

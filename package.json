@@ -44,12 +44,14 @@
         "nsis",
         "zip"
       ],
-      "signAndEditExecutable": false,
+      "signAndEditExecutable": true,
       "icon": "windows/icon.ico",
       "executableName": "InkNote"
     },
     "nsis": {
       "oneClick": true,
+      "installerIcon": "windows/icon.ico",
+      "uninstallerIcon": "windows/icon.ico",
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,

@@ -933,7 +933,7 @@ async function addPage({append=false}={}){
  await renderThumbnails();
 }
 function samePaper(d,cur){
- const next=makeCanvasPage(titleEditable(cur)?cur.template:'blank',false,d.canvasType||'plain',{spacing:cur.spacing,margin:cur.margin});
+ const next=makeCanvasPage(titleEditable(cur)?cur.template:'blank',false,d.canvasType||'plain',{spacing:cur.spacing,margin:!!cur.margin});
  // Inherit the paper, never page contents, bookmarks, PDF backing, or matrix ink.
  for(const k of ['width','height','ink','paper','portable','spacingMm','spacing','margin']){
   if(cur[k]!==undefined&&(!['width','height'].includes(k)||Number.isFinite(cur[k])))next[k]=cur[k];
