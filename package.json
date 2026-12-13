@@ -1,7 +1,7 @@
 {
   "name": "inknote",
   "productName": "InkNote",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "InkNote · 笔记本、自由笔记、二维模板画布与讨论帖",
   "main": "desktop/main.cjs",
   "author": "InkNote",

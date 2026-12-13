@@ -688,8 +688,11 @@ fun FlowEditMenu(editor: Editor) {
                     onDismissRequest = { pasteOpen = false },
                     properties = PopupProperties(focusable = false),
                 ) {
-                    MenuItem(stringResource(R.string.gn_paste_math), onClick = {
+                    MenuItem("保留源格式", onClick = {
                         pasteOpen = false; editor.pasteAtCaret(); editor.dismissFlowContextMenu()
+                    })
+                    MenuItem(stringResource(R.string.gn_paste_math), onClick = {
+                        pasteOpen = false; editor.pasteMathOrText(); editor.dismissFlowContextMenu()
                     })
                     MenuItem(stringResource(R.string.gn_plain_paste), onClick = {
                         pasteOpen = false; editor.pastePlainAtCaret(); editor.dismissFlowContextMenu()

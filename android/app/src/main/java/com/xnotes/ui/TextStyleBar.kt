@@ -155,12 +155,7 @@ private fun SizeStepper(size: Double, onDelta: (Double) -> Unit) {
     val palette = LocalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         StepButton("−", stringResource(R.string.smaller)) { onDelta(-1.0) } // minus
-        Text(
-            size.roundToInt().toString(),
-            color = palette.text.toComposeColor(),
-            fontSize = 15.sp,
-            modifier = Modifier.width(26.dp),
-        )
+        PointPicker(size,onDelta)
         StepButton("+", stringResource(R.string.larger)) { onDelta(1.0) }
     }
 }

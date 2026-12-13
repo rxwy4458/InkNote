@@ -108,7 +108,13 @@ class StudySmoke : Instrumentation() {
                 check(ed.controller.isEditingText) { "Missing text editor" }
                 targetContext.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("note", "Free canvas"))
                 ed.pastePlainAtCaret()
+                val cm = targetContext.getSystemService(ClipboardManager::class.java)!!
+                cm.setPrimaryClip(ClipData.newHtmlText("test","Rich","<b style='font-size:24pt'>Rich</b>"))
+                ed.pasteAtCaret()
                 ed.controller.commitTextEdit()
+                val box = page.items.filterIsInstance<com.xnotes.core.model.TextItem>().last()
+                check(box.flow.plainText().contains("Free canvasRich"))
+                check(box.flow.paragraphs.flatMap { it.runs }.any { it.style.bold && it.style.sizePt==24.0 })
                 check(page.items.size > before) { "No text after commit" }
                 ed.setScrollPaper(page, page.scrollPaper!!.copy(pattern = com.xnotes.core.model.PagePattern.GRID, spacingMm = 8, margin = true, started = 1797000000000L))
                 ed.selectTool(Tool.PEN)
@@ -122,6 +128,16 @@ class StudySmoke : Instrumentation() {
                 val u = Pt(d,0.0)
                 val v = Pt(.80*d,.60*d)
                 val z = ed.state.zoom
+                val start = c.y - ruler.thicknessPx/2.0 - 6.0
+                val page = ed.state.document.pages.first()
+                val count = page.items.size
+                motion(ed,0,Pt(c.x-d/2,start))
+                motion(ed,2,Pt(c.x,start-130.0))
+                motion(ed,2,Pt(c.x+d/2,start+35.0))
+                motion(ed,1,Pt(c.x+d/2,start+35.0))
+                check(page.items.size>count)
+                val samples=(page.items.last() as com.xnotes.core.model.Stroke).samples
+                check(samples.size>=2 && samples.maxOf { it.y }-samples.minOf { it.y }<0.1) { "Ruler failed to constrain stroke" }
                 motion(ed, 0, c + u)
                 motion(ed, 261, c + u, c - u)
                 motion(ed, 2, c + v, c - v)

@@ -1587,7 +1587,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         withPdfSelectionText { text ->
             val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                 as? android.content.ClipboardManager ?: return@withPdfSelectionText
-            runCatching { cm.setPrimaryClip(android.content.ClipData.newPlainText("xnotes text", text)) }
+            runCatching { cm.setPrimaryClip(RichClip.copy(flow,sel,text)) }
         }
         pdfText.clear()
     }
@@ -1651,6 +1651,29 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     fun pasteAtCaret() {
+        if (readOnly || !flowText.active) return
+        val cm = appContext.getSystemService(android.content.ClipboardManager::class.java)
+        val html = cm?.primaryClip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.htmlText
+        if (!html.isNullOrBlank()) {
+            val chunks = runCatching { RichClip.decode(html,flowCaretStyle()) }.getOrNull()
+            if (!chunks.isNullOrEmpty()) {
+                flowText.flushBurst()
+                val writer = FlowEditor(liveFlow)
+                var range = flowText.selection.normalized()
+                val changes = mutableListOf<Command>()
+                for ((part,style) in chunks) {
+                    val (change,caret) = writer.replaceRange(range,part,style)
+                    if(change!=null) changes.add(change)
+                    range=FlowRange.caret(caret)
+                }
+                if(changes.isNotEmpty())flowText.commitEdit(CompositeCommand(changes),range.end)
+                return
+            }
+        }
+        pasteMathOrText()
+    }
+
+    fun pasteMathOrText() {
         if (readOnly || !flowText.active) return
         val text = clipboardText() ?: return
         if (!flowText.pasteMath(text)) flowText.replaceExternal(flowText.selection, text)
@@ -8041,7 +8064,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun pasteDocumentText() {
         if (readOnly) return
         if (clipboardText().isNullOrEmpty()) { message = "剪贴板中没有文字"; return }
-        if (flowText.active) { pastePlainAtCaret(); return }
+        if (flowText.active) { pasteAtCaret(); return }
         val position = state.viewportToContent(Pt(state.viewportW * 0.25, state.viewportH * 0.45))
         if (state.pageIndexAtContent(position) == null) { message = "请将页面移到屏幕中央再粘贴"; return }
         typeAt(position, paste = true)
@@ -9341,7 +9364,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_A -> flowText.selectAll()
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_C -> flowCopySelection(cut = false)
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_X -> flowCopySelection(cut = true)
-            ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_V -> pasteAtCaret()
+            ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_V -> if (shift) pastePlainAtCaret() else pasteAtCaret()
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT -> flowMoveWord(forward = false, extend = shift)
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> flowMoveWord(forward = true, extend = shift)
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_DEL -> flowDeleteWord(forward = false)
@@ -10691,7 +10714,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val text = CellIndex(flow.paragraphs).textOf(flow.paragraphs, sel)
         val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
             as? android.content.ClipboardManager ?: return
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("xnotes text", text))
+        cm.setPrimaryClip(RichClip.copy(flow,sel,text))
         if (cut) flowText.replaceExternal(sel, "")
     }
 

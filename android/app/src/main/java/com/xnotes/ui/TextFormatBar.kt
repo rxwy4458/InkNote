@@ -114,10 +114,20 @@ fun TextFormatBar(editor: Editor) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (editor.flowEditingActive) {
-                BarIcon(com.xnotes.ui.icons.XnotesIcons.paste, stringResource(R.string.gn_paste_math)) { editor.pasteAtCaret() }
+                var pasteMenu by remember { mutableStateOf(false) }
+                Box {
+                    BarIcon(XnotesIcons.paste, "粘贴选项") { pasteMenu=true }
+                    DropdownMenu(expanded=pasteMenu,onDismissRequest={pasteMenu=false},
+                        properties=androidx.compose.ui.window.PopupProperties(focusable=false)) {
+                        MenuItem("保留源格式") { pasteMenu=false;editor.pasteAtCaret() }
+                        MenuItem("仅粘贴文字") { pasteMenu=false;editor.pastePlainAtCaret() }
+                        MenuItem("识别公式") { pasteMenu=false;editor.pasteMathOrText() }
+                    }
+                }
                 BarIcon(com.xnotes.ui.icons.XnotesIcons.check, stringResource(R.string.gn_done)) { editor.flowText.endSession() }
                 BarDivider()
             }
+            SizeStepper(editor.flowShownSizePt()) { editor.flowAdjustSize(it) }
             BarIcon(Icons.Outlined.CheckBox, stringResource(R.string.checkbox_item), active = para?.list == ListKind.CHECK, enabled = !inCell) {
                 editor.flowToggleList(ListKind.CHECK)
             }
@@ -126,7 +136,6 @@ fun TextFormatBar(editor: Editor) {
             HighlightButton(editor, style.highlight)
             BarDivider()
             FontFaceButton(editor, style.face)
-            SizeStepper(editor.flowShownSizePt()) { editor.flowAdjustSize(it) }
             BarDivider()
             BarIcon(Icons.Filled.FormatBold, stringResource(R.string.bold), active = style.bold, shortcut = Keys.BOLD) { editor.flowToggleBold() }
             BarIcon(Icons.Filled.FormatItalic, stringResource(R.string.italic), active = style.italic, shortcut = Keys.ITALIC) { editor.flowToggleItalic() }
@@ -477,16 +486,25 @@ private fun SizeStepper(size: Double, onDelta: (Double) -> Unit) {
                 Icon(XnotesIcons.minus, stringResource(R.string.smaller), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(16.dp))
             }
         }
-        Text(
-            size.roundToInt().toString(),
-            color = palette.text.toComposeColor(),
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(26.dp),
-        )
+        PointPicker(size,onDelta)
         Tooltip(stringResource(R.string.larger)) {
             Box(Modifier.size(36.dp).clip(CircleShape).clickable { onDelta(1.0) }, contentAlignment = Alignment.Center) {
                 Icon(XnotesIcons.plus, stringResource(R.string.larger), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PointPicker(size: Double, onDelta: (Double) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Text(size.roundToInt().toString()+" ▾",color=LocalPalette.current.accent.toComposeColor(),
+            fontSize=15.sp,modifier=Modifier.clickable { open=true }.padding(horizontal=5.dp, vertical=10.dp))
+        DropdownMenu(expanded=open,onDismissRequest={open=false},
+            properties=androidx.compose.ui.window.PopupProperties(focusable=false)) {
+            for(n in listOf(6,8,9,10,11,12,14,16,18,20,22,24,28,32,36,40,48,56,64,72,96)){
+                MenuItem("$n pt") {open=false;onDelta(n.toDouble()-size)}
             }
         }
     }

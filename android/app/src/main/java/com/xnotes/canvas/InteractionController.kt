@@ -977,7 +977,7 @@ class InteractionController(
             // for the STYLUS — so a pen drawing right along the edge never accidentally grabs the ruler.
             val band = RULER_SNAP_DP * state.devicePxPerDp
             val moveHalf =
-                if (toolType == MotionEvent.TOOL_TYPE_STYLUS) (ruler.thicknessPx / 2.0 - band).coerceAtLeast(0.0)
+                if (tool.isStroke && (fingerDraws || toolType != MotionEvent.TOOL_TYPE_FINGER)) (ruler.thicknessPx / 2.0 - minOf(band,ruler.thicknessPx * 0.22))
                 else ruler.thicknessPx / 2.0
             if (abs(ruler.signedAcross(v)) <= moveHalf) {
                 mode = PointerMode.RULER_MOVE
@@ -5199,7 +5199,7 @@ class InteractionController(
     /**
      * The ruler magnet for a viewport draw point. Engages when the pen enters the snap band beside a
      * long edge, then clamps the ink onto that edge — so a stroke can't pass through the body — and
-     * releases only when the pen retreats back out past the band on the engaged side. Updates the
+     * releases at pen-up. Updates the
      * engagement state and returns the point to actually draw.
      */
     private fun magnetize(vp: Pt): Pt {
@@ -5208,17 +5208,7 @@ class InteractionController(
         val band = RULER_SNAP_DP * state.devicePxPerDp
         val across = ruler.signedAcross(vp)
         val active = when {
-            snapEngaged -> {
-                // Release only on an outward retreat past the band on the engaged side; pushing inward
-                // (toward/through the body) stays clamped to the edge, so ink can't cross the ruler.
-                val retreated = if (snapTopSide) across > ht + band else across < -(ht + band)
-                if (retreated) {
-                    snapEngaged = false
-                    snapRunStartEdge = null
-                    snapCurrentEdge = null
-                }
-                snapEngaged
-            }
+            snapEngaged -> true // hold the same edge until pen-up
             abs(across) <= ht + band -> {
                 snapTopSide = across >= 0.0
                 snapEngaged = true
@@ -5436,7 +5426,7 @@ class InteractionController(
         const val WAND_FADE_MS = 500.0
 
         /** Ruler: a stylus-down within this (dp) of a long edge snaps the stroke to that edge. */
-        const val RULER_SNAP_DP = 12.0
+        const val RULER_SNAP_DP = 32.0
 
         /** Ruler: finger hit radius (dp) for the on-ruler control buttons. */
         const val RULER_BTN_HIT = 22.0
