@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 from pathlib import Path
 import json
 import subprocess, atexit, time
@@ -71,12 +71,25 @@ with sync_playwright() as pw:
      p.mouse.move(x,y);p.mouse.down();p.mouse.move(x-45,y+105,steps=8);p.mouse.up()
      assert not p.locator('.gx-ruler output').inner_text().startswith('0°')
      shot('ruler');act('ruler')
-     click('.gx-append');p.wait_for_function("document.querySelector('#page-counter').textContent.includes('2 / 2')")
+     click('.gx-append');expect(p.locator('#page-counter')).to_have_text('2 / 2')
      assert not p.locator('#modal[open]').count()
      assert p.locator('#page-title').count()==0
      shot('append')
-     act('undo');p.wait_for_function("document.querySelector('#page-counter').textContent.includes('1 / 1')")
-     p.wait_for_timeout(200)
+     act('undo');expect(p.locator('#page-counter')).to_have_text('1 / 1')
+     p.wait_for_timeout(300)
+     p.locator('#workspace').evaluate("e=>{e.scrollTop=e.scrollHeight;for(let i=0;i<3;i++)e.dispatchEvent(new WheelEvent('wheel',{deltaY:55,bubbles:true,cancelable:true}))}")
+     expect(p.locator('#page-counter')).to_contain_text('/ 2')
+     act('undo');expect(p.locator('#page-counter')).to_have_text('1 / 1')
+     result=p.evaluate('''async()=>{
+       const {exportPdf}=await import('./export.mjs'),{newPage}=await import('./core.mjs');
+       const pages=['ruled','grid','dot','blank'].map(t=>({...newPage(t),title:'A4 test',comments:[]}));
+       const proto=CanvasRenderingContext2D.prototype,original=proto.fillText,labels=[];
+       proto.fillText=function(s,...a){labels.push(s);return original.call(this,s,...a)};
+       try{const pdf=await exportPdf({id:'test',title:'A4',pages});return [(await PDFLib.PDFDocument.load(pdf)).getPageCount(),labels]}
+       finally{proto.fillText=original}
+     }''')
+     assert result==[4,[]],result
+     print('Page insert, pull, undo and four PDF backgrounds passed',flush=True)
     if module=='infinite':
      p.locator('#workspace').evaluate('(e)=>e.scrollTo(0,0)');p.wait_for_timeout(300)
      assert p.locator('#workspace').evaluate('(e)=>e.scrollTop>500 && e.scrollLeft>500')

@@ -884,7 +884,7 @@ function bindPagePull(ws){
  ws.addEventListener('pointerdown',e=>{
   if(!e.isPrimary){reset();return;}
   if(!canAppend()||performance.now()<lock||!(S.tool==='hand'||(S.penOnly&&e.pointerType==='touch')||e.target===ws))return;
-  if(e.pointerType==='touch'&&S.penOnly)return;
+  if(e.pointerType==='touch')return;
   start=e.clientY;source=page();
  },true);
  ws.addEventListener('pointermove',e=>{
@@ -893,11 +893,11 @@ function bindPagePull(ws){
   start=Math.max(start,e.clientY);progress(start-e.clientY);
  },true);
  ws.addEventListener('pointerup',()=>{if(start!=null)setTimeout(release,0);},true);
- ws.addEventListener('pointercancel',reset,true);
+ ws.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch')reset();},true);
  let touchY;
  ws.addEventListener('touchstart',e=>{
   touchY=null;
-  if(S.penOnly&&e.touches.length===1&&canAppend()&&performance.now()>lock){touchY=e.touches[0].clientY;source=page();}
+  if((S.penOnly||S.tool==='hand'||e.target===ws)&&e.touches.length===1&&canAppend()&&performance.now()>lock){touchY=e.touches[0].clientY;source=page();}
   else if(e.touches.length>1)reset();
  },{passive:true});
  ws.addEventListener('touchmove',e=>{
@@ -2065,7 +2065,7 @@ const handlers={
  'prev':()=>goPage(S.page-1),'next':()=>goPage(S.page+1),'zoom-in':()=>changeZoom(.1),'zoom-out':()=>changeZoom(-.1),'fit':fit,
  'jump':async()=>{const n=await ask('跳到页面',`页码（1–${doc().pages.length}）`,String(S.page+1),{type:'number',ok:'前往'});if(n&&Number.isInteger(+n)&&+n>=1&&+n<=doc().pages.length)await goPage(+n-1);else if(n)toast('请输入有效页码',true);},
  'split':splitChooser,'exchange':()=>exchangeDialog(),'scroll-mode':()=>setScrollMode(S.scrollMode==='single'?'continuous':'single'),'split-swap':()=>host()?.swapSplit(),'eraser-mode':b=>{S.eraserMode=b.dataset.value;run(()=>store.setSetting('eraserMode',S.eraserMode));refreshTools();},'sel-copy':()=>copySelection(),'sel-cut':()=>copySelection(true),'sel-dup':()=>{if(copySelection(false,true))pasteClipboard();},'sel-paste':()=>pasteClipboard(),'sel-delete':deleteSelection,
- 'date':insertDate,'comments':toggleComments,'comment-image-add':()=>$('#comment-image-input').click(),'comment-image-open':b=>openCommentImage(b.dataset.commentId,+b.dataset.index),'comment-draft-image-open':b=>openDraftImage(+b.dataset.index),'comment-draft-image-remove':b=>{S.commentDraft?.images.splice(+b.dataset.index,1);renderComments();},'comment-submit':submitComment,'comment-reply':b=>beginReply(b.dataset.id),'comment-collapse':b=>collapseThread(b.dataset.id),'comment-focus':b=>focusDiscussionComment(b.dataset.id),'comment-locate':b=>locateComment(b.dataset.id),'comment-edit':b=>editCommentDialog(b.dataset.id),'comment-delete':b=>deleteCommentDialog(b.dataset.id),'comment-cancel':()=>{S.commentDraft=null;renderComments();},'add-page':addPage,'editor-menu':editorMenu,'export':exportDialog,'find':toggleFind,'find-next':()=>findNext(1),'find-prev':()=>findNext(-1)
+ 'date':insertDate,'comments':toggleComments,'comment-image-add':()=>$('#comment-image-input').click(),'comment-image-open':b=>openCommentImage(b.dataset.commentId,+b.dataset.index),'comment-draft-image-open':b=>openDraftImage(+b.dataset.index),'comment-draft-image-remove':b=>{S.commentDraft?.images.splice(+b.dataset.index,1);renderComments();},'comment-submit':submitComment,'comment-reply':b=>beginReply(b.dataset.id),'comment-collapse':b=>collapseThread(b.dataset.id),'comment-focus':b=>focusDiscussionComment(b.dataset.id),'comment-locate':b=>locateComment(b.dataset.id),'comment-edit':b=>editCommentDialog(b.dataset.id),'comment-delete':b=>deleteCommentDialog(b.dataset.id),'comment-cancel':()=>{S.commentDraft=null;renderComments();},'add-page':()=>addPage(),'editor-menu':editorMenu,'export':exportDialog,'find':toggleFind,'find-next':()=>findNext(1),'find-prev':()=>findNext(-1)
 };
 app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b&&!b.disabled){e.stopPropagation();run(()=>handlers[b.dataset.action]?.(b));}});
 app.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-action]:not(button)')){e.preventDefault();const b=e.target;run(()=>handlers[b.dataset.action]?.(b));}});
