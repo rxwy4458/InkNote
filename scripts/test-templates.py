@@ -20,7 +20,7 @@ with sync_playwright() as pw:
   p.goto('http://127.0.0.1:43877');p.wait_for_timeout(500)
  try:
   start();shot('home')
-  assert p.locator('.gx-logo img').first.evaluate('async img=>{await img.decode();return img.naturalWidth===156}')
+  assert p.locator('.gx-logo img').first.evaluate('async img=>{await img.decode();return img.naturalWidth===256}')
   modules=('infinite','free','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]
   act('settings');click('#gx-manage')

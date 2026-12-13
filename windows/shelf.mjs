@@ -52,7 +52,7 @@ export function library({state:s,items,matches,nav,inView,title,typeInfo,relativ
  }).join('');
  const crumb=path=>`<button data-action="view" data-value="${path?'folder:'+E(path):'all'}">${E(leaf(path)||'我的文档')}</button>`;
  const subfolders=s.query||(!current&&s.view!=='all')?[]:children.get(current)||[];
- return `<aside class="gx-nav"><div class="gx-logo drag"><img width="30" height="30" src="icon.svg" alt=""><b>InkNote</b></div>
+ return `<aside class="gx-nav"><div class="gx-logo drag"><img width="34" height="34" src="icon.svg" alt=""><b>InkNote</b></div>
  <nav>${nav.map(row).join('')}
  <h4>文件夹 ${btn('new-folder','plus',current?'新建子文件夹':'新建文件夹')}</h4>${tree('')}</nav>
  <footer><button id="exchange-status" data-action="exchange">${glyph('folder')}<span class="exchange-text">笔记库文件夹</span></button>

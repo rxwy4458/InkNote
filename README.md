@@ -1,10 +1,10 @@
-# 墨页 InkNote 1.1.1
+# 墨页 InkNote 1.1.2
 
-[下载 Windows x64 安装包](https://github.com/rxwy4458/InkNote/releases/download/v1.1.1/InkNote-Setup-1.1.1-x64.exe) · [下载 Android ARM64-v8a](https://github.com/rxwy4458/InkNote/releases/download/v1.1.1/InkNote-1.1.1-arm64-v8a.apk) · [版本说明与校验值](https://github.com/rxwy4458/InkNote/releases/tag/v1.1.1)
+[下载 Windows x64 安装包](https://github.com/rxwy4458/InkNote/releases/download/v1.1.2/InkNote-Setup-1.1.2-x64.exe) · [下载 Android ARM64-v8a](https://github.com/rxwy4458/InkNote/releases/download/v1.1.2/InkNote-1.1.2-arm64-v8a.apk) · [版本说明与校验值](https://github.com/rxwy4458/InkNote/releases/tag/v1.1.2)
 
-[二维画布插件](https://github.com/rxwy4458/InkNote/releases/download/v1.1.1/InkNote-Matrix-1.1.0.inkplugin)
+[二维画布插件](https://github.com/rxwy4458/InkNote/releases/download/v1.1.2/InkNote-Matrix-1.1.0.inkplugin)
 
-## 1.1.1 操作指南
+## 1.1.2 操作指南
 
 - Windows 的横线、方格、点阵和空白纸从顶部开始留给书写。笔记名称仍在标签页中，自由笔记保留可编辑标题与日期。
 - Windows 点一下当前画笔或点笔栏的调节按钮，选择钢笔、虚线、书法、速度或渐细笔。直尺可以拖动，拖旋转柄或用双指可转动，滚轮微调角度。更多工具中有自由套索、胶带、插入空间、图片和截图。
