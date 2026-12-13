@@ -63,6 +63,10 @@ else{
   win.webContents.on('render-process-gone',(_event,details)=>void reportFailure(new Error('页面进程退出：'+details.reason)));
   win.webContents.on('did-fail-load',(_event,code,description,_url,isMainFrame)=>{if(isMainFrame&&code!==-3)void reportFailure(new Error('页面加载失败：'+code+' '+description));});
   win.on('close',e=>{if(!allowClose&&rendererReady){e.preventDefault();if(!closePending){closePending=true;win.webContents.send('inknote:before-close');}}});
+  ipcMain.on('inknote:paste',(event,plain)=>{
+   if(!trusted(event)||!win.isFocused())return;
+   if(plain===true)win.webContents.pasteAndMatchStyle();else win.webContents.paste();
+  });
   ipcMain.on('inknote:renderer-ready',event=>{if(!trusted(event))return;rendererReady=true;clearTimeout(startupTimer);void completeSmoke();});
   ipcMain.on('inknote:startup-error',(event,message)=>{if(trusted(event)&&!rendererReady)void reportFailure(new Error(String(message).slice(0,2000)));});
   ipcMain.on('inknote:close-ready',(event,ok)=>{if(!trusted(event))return;closePending=false;if(ok===true){allowClose=true;win.close();}});

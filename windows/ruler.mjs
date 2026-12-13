@@ -60,10 +60,10 @@ export function installRuler(stage,zoom){
  return {toggle:()=>show(root.hidden),layout,
   snap(e,p,edge){
    if(root.hidden)return null;
-   const b=stage.getBoundingClientRect(),dx=e.clientX-b.left-x,dy=e.clientY-b.top-y;
+   const b=root.getBoundingClientRect(),dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2;
    const sin=Math.sin(angle),cos=Math.cos(angle),h=root.offsetHeight*.5;
    const u=dx*cos+dy*sin,v=-dx*sin+dy*cos;
-   if(edge==null&&(Math.abs(u)>oldWidth*.5+16||Math.abs(Math.abs(v)-h)>19))return null;
+   if(edge==null&&(Math.abs(u)>oldWidth*.5+32||Math.abs(v)>h+54))return null;
    const side=edge??(v<0?-1:1),d=side*h-v;
    return {side,point:{...p,x:p.x-d*sin/zoom(),y:p.y+d*cos/zoom()}};
   }};

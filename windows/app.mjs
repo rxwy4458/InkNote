@@ -24,7 +24,7 @@ import * as Native from './native.mjs';
 import {templateCenter} from './template-center.mjs';
 import {preset,instantiate,fromPage,applyStyle,restoreStyle,sortThreads} from './template-kit.mjs';
 import {extendPlane} from './infinite.mjs';
-export const APP_VERSION='1.1.2';
+export const APP_VERSION='1.1.3';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),view=$('#view'),modal=$('#modal'),modalForm=$('#modal-form');
@@ -319,7 +319,7 @@ function selectionLayer(){
  if(!selecting){old?.remove();return;}
  if(old?.q===q&&old.zoom===zoom)return;
  old?.remove();
- const layer=document.createElement('div');layer.className='ink-select';layer.q=q;layer.zoom=zoom;host.append(layer);
+ const layer=document.createElement('div');layer.className='ink-select';enableReadingSelection(layer);layer.q=q;layer.zoom=zoom;host.append(layer);
  const ctx=document.createElement('canvas').getContext('2d');
  function line(text,x,y,size,width,angle=0){
   if(!text||!size)return;
@@ -361,16 +361,49 @@ document.addEventListener('copy',e=>{
  const s=getSelection();
  if(!s?.isCollapsed&&s?.anchorNode?.parentElement?.closest('.ink-select,.book-flow')){
   e.preventDefault();e.stopImmediatePropagation();e.clipboardData.setData('text/plain',s.toString());
+  const html=document.createElement('div');html.append(s.getRangeAt(0).cloneContents());
+  html.querySelectorAll('*').forEach(n=>{n.removeAttribute('style');n.removeAttribute('class')});
+  e.clipboardData.setData('text/html',html.innerHTML);
  }
 },true);
+// Anchor a drag in actual text, even in a CSS column or an absolutely placed PDF span.
+function enableReadingSelection(root){
+ let drag=null;
+ function caret(e){
+  const r=document.caretRangeFromPoint(e.clientX,e.clientY);
+  return r&&root.contains(r.startContainer)?r:null;
+ }
+ root.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.pointerType==='touch'||e.shiftKey)return;
+  const r=caret(e);if(!r)return;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,r};
+  e.stopPropagation();
+ });
+ root.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId||!(e.buttons&1)||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<3)return;
+  const r=caret(e);if(!r)return;
+  if(!root.hasPointerCapture(e.pointerId))root.setPointerCapture(e.pointerId);
+  getSelection().setBaseAndExtent(drag.r.startContainer,drag.r.startOffset,r.startContainer,r.startOffset);
+ });
+ root.onpointerup=root.onpointercancel=()=>{drag=null;};
+ root.ondragstart=e=>e.preventDefault();
+ root.oncontextmenu=e=>{
+  if(!getSelection().isCollapsed){e.preventDefault();showClipMenu(e,root,false);}
+ };
+}
+function copyReading(){
+ if(!getSelection()?.toString())return toast('请先拖选文字');
+ if(!document.execCommand('copy'))toast('请按 Ctrl+C 复制');
+}
 function openBook(){
  finishText();
  const d=doc(),win=document.createElement('dialog');
  win.className='book-window';
- win.innerHTML='<header><button id="back">‹ 笔记</button><strong></strong><button id="smaller">A−</button><output></output><button id="larger">A＋</button><select aria-label="翻页方式"><option value="page">左右翻页</option><option value="scroll">连续滚动</option></select></header><article class="book-flow" tabindex="0"></article><footer><button id="prior">‹ 上一页</button><output></output><button id="after">下一页 ›</button></footer>';
+ win.innerHTML='<header><button id="back">‹ 笔记</button><strong></strong><button id="book-copy">复制</button><button id="smaller">A−</button><output></output><button id="larger">A＋</button><select aria-label="翻页方式"><option value="page">左右翻页</option><option value="scroll">连续滚动</option></select></header><article class="book-flow" tabindex="0"></article><footer><button id="prior">‹ 上一页</button><output></output><button id="after">下一页 ›</button></footer>';
  document.body.append(win);win.showModal();
  const find=s=>win.querySelector(s),flow=find('article'),mode=find('select');
  find('strong').textContent=d.title;
+ enableReadingSelection(flow);
  let size=clamp(+localStorage.readerSize||20,12,42),slot=0,total=1,scrolling=false;
  mode.value=localStorage.readerMode==='scroll'?'scroll':'page';
  const anchors=[];
@@ -412,12 +445,15 @@ function openBook(){
  const resize=()=>layout();
  window.addEventListener('resize',resize);
  win.onclose=()=>{window.removeEventListener('resize',resize);win.remove();};
+ find('#book-copy').onmousedown=e=>e.preventDefault();
+ find('#book-copy').onclick=copyReading;
  find('#back').onclick=()=>win.close();
  find('#smaller').onclick=()=>{size=Math.max(12,size-2);layout();};
  find('#larger').onclick=()=>{size=Math.min(42,size+2);layout();};
  find('#prior').onclick=()=>go(slot-1);find('#after').onclick=()=>go(slot+1);
  mode.onchange=resize;flow.onscroll=update;
  win.onkeydown=e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'){e.preventDefault();e.stopPropagation();copyReading();return;}
   e.stopPropagation();if(e.target===mode)return;
   if(['ArrowLeft','PageUp','ArrowRight','PageDown'].includes(e.key)){e.preventDefault();go(slot+(['PageUp','ArrowLeft'].includes(e.key)?-1:1));}
  };
@@ -437,7 +473,7 @@ function renderEditor(){
   <aside class="page-sidebar ${S.sidebar?'':'collapsed'}" aria-label="页面"><div class="page-side-title"><select id="thumb-filter" aria-label="页面筛选"><option value="all">全部页面</option><option value="bookmark">书签页</option></select><span class="spacer"></span><span class="count-badge" id="side-page-count">${d.pages.length}</span></div><div class="page-thumbs" id="page-thumbs"></div><div class="page-side-bottom"><button class="btn tonal block" data-action="add-page">${icon('plus')}添加页面</button></div></aside>
   <div class="stage" data-dock="${S.toolbarDock}">
    <section class="canvas-workspace" id="workspace" aria-label="文档书写区域"><div class="page-wrapper" id="page-wrapper"><canvas class="pdf-canvas" id="pdf-canvas"></canvas><canvas class="ink-canvas" id="ink-canvas" data-tool="${S.tool}" aria-label="批注画布"></canvas><div class="rich-layer" id="rich-layer"></div><div class="page-loading" id="page-loading"><i class="loading-inline"></i><span>正在准备这一页…</span></div></div></section>
-   <div class="page-controls ${S.sidebar?'':'no-sidebar'}" role="group" aria-label="页面与缩放"><button id="pick-text" data-action="pick-text" aria-pressed="false">选字</button>${d.pages.some(q=>q.reading)?'<button id="book-aa" data-action="book-aa">阅读 Aa</button>':''}<button class="icon-btn gx-append" data-action="add-page" title="在当前页后添加同样纸张的新页" aria-label="添加页面">${icon('plus')}</button><button class="icon-btn" data-action="prev" title="上一页 (PageUp)" aria-label="上一页">${icon('left')}</button><button class="page-counter" data-action="jump" id="page-counter" title="跳到指定页">1 / ${d.pages.length}</button><button class="icon-btn" data-action="next" title="下一页 (PageDown)" aria-label="下一页">${icon('chevron')}</button><span class="pc-sep"></span><button class="icon-btn" data-action="zoom-out" title="缩小 (Ctrl 滚轮)" aria-label="缩小">${icon('minus')}</button><button class="zoom-value" data-action="fit" id="zoom-value" title="适合宽度">100%</button><button class="icon-btn" data-action="zoom-in" title="放大 (Ctrl 滚轮)" aria-label="放大">${icon('plus')}</button><button class="icon-btn" data-action="fit" title="适合宽度" aria-label="适合宽度">${icon('fit')}</button><span class="pc-sep"></span><button class="icon-btn scroll-mode-btn" data-action="scroll-mode" title="${scrollModeTitle()}" aria-label="翻页方式">${icon(S.scrollMode==='single'?'single-page':'continuous')}</button></div>
+   <div class="page-controls ${S.sidebar?'':'no-sidebar'}" role="group" aria-label="页面与缩放"><button id="pick-text" data-action="pick-text" aria-pressed="false">选字</button><button id="pick-copy" data-action="pick-copy">复制</button>${d.pages.some(q=>q.reading)?'<button id="book-aa" data-action="book-aa">阅读 Aa</button>':''}<button class="icon-btn gx-append" data-action="add-page" title="在当前页后添加同样纸张的新页" aria-label="添加页面">${icon('plus')}</button><button class="icon-btn" data-action="prev" title="上一页 (PageUp)" aria-label="上一页">${icon('left')}</button><button class="page-counter" data-action="jump" id="page-counter" title="跳到指定页">1 / ${d.pages.length}</button><button class="icon-btn" data-action="next" title="下一页 (PageDown)" aria-label="下一页">${icon('chevron')}</button><span class="pc-sep"></span><button class="icon-btn" data-action="zoom-out" title="缩小 (Ctrl 滚轮)" aria-label="缩小">${icon('minus')}</button><button class="zoom-value" data-action="fit" id="zoom-value" title="适合宽度">100%</button><button class="icon-btn" data-action="zoom-in" title="放大 (Ctrl 滚轮)" aria-label="放大">${icon('plus')}</button><button class="icon-btn" data-action="fit" title="适合宽度" aria-label="适合宽度">${icon('fit')}</button><span class="pc-sep"></span><button class="icon-btn scroll-mode-btn" data-action="scroll-mode" title="${scrollModeTitle()}" aria-label="翻页方式">${icon(S.scrollMode==='single'?'single-page':'continuous')}</button></div>
    <div class="selection-bar" id="selection-bar" role="toolbar" aria-label="所选内容" hidden><span class="sel-count"></span><button class="icon-btn" data-action="sel-copy" data-needs-selection title="复制 (Ctrl C)" aria-label="复制">${icon('copy')}</button><button class="icon-btn" data-action="sel-cut" data-needs-selection title="剪切 (Ctrl X)" aria-label="剪切">${icon('cut')}</button><button class="icon-btn" data-action="sel-dup" data-needs-selection title="复制一份 (Ctrl D)" aria-label="复制一份">${icon('duplicate')}</button><button class="icon-btn" data-action="sel-paste" title="粘贴 (Ctrl V)" aria-label="粘贴">${icon('paste')}</button><button class="icon-btn" data-action="sel-delete" data-needs-selection title="删除 (Delete)" aria-label="删除">${icon('trash')}</button></div>
    <div class="toolbar" role="toolbar" aria-label="书写工具">
     <button class="tb-handle" type="button" title="拖动可以把工具栏放到底部、顶部、左侧或右侧，双击回到底部" aria-label="移动工具栏：按方向键选择位置">${icon('drag')}</button>
@@ -454,6 +490,7 @@ function renderEditor(){
   <aside class="comments-panel" id="comments-panel" hidden></aside>
  </div>
  <span id="tool-hint" class="visually-hidden" aria-live="polite"></span></main>`;
+ $('#pick-copy').onmousedown=e=>e.preventDefault();
  ruler=installRuler($('.stage'),()=>S.zoom);
  const sizeBtn=document.createElement('button');sizeBtn.textContent='图片大小';sizeBtn.dataset.action='picture-size';sizeBtn.className='mode-chip';sizeBtn.hidden=true;$('#selection-bar').append(sizeBtn);
  refreshTitle();bindTabRename();renderThumbList();refreshTools();refreshHistory();status();renderComments();
@@ -566,7 +603,7 @@ function pointerDown(e){
   return;
  }
  const c=$('#ink-canvas');c.setPointerCapture(e.pointerId);
- gesture={edge:snap?.side,pointer:e.pointerId,start:p,last:p,before:pageSnapshot(),changed:false,tool,ring:e.pointerType!=='mouse'};
+ gesture={down:{clientX:e.clientX,clientY:e.clientY},edge:snap?.side,pointer:e.pointerId,start:p,last:p,before:pageSnapshot(),changed:false,tool,ring:e.pointerType!=='mouse'};
  if(tool==='hand'){gesture.mode='pan';gesture.scroll={x:$('#workspace').scrollLeft,y:$('#workspace').scrollTop,clientX:e.clientX,clientY:e.clientY};return;}
  if(tool==='eraser'){gesture.mode='erase';erase(p,p);}
  else if(tool==='lasso'){const b=selectionBounds();if(b&&inside(p,b,8)){gesture.mode='move';if(e.ctrlKey||e.altKey){const copies=structuredClone(selectedItems()).map(a=>({...a,id:uid()}));page().annotations.push(...copies);S.selection=new Set(copies.map(a=>a.id));gesture.changed=true;}}else{S.selection.clear();gesture.mode='select';}}
@@ -591,6 +628,13 @@ function pointerMove(e){
  if(g.mode==='freeSelect')g.path.push(p);
  if(g.mode==='draw'){
   const a=g.annotation;
+  if(g.edge==null&&!g.shape&&(g.tool==='pen'||g.tool==='marker')){
+   const catchEdge=ruler?.snap(e,p);
+   if(catchEdge){
+    g.edge=catchEdge.side;
+    g.start=ruler.snap(g.down,g.start,g.edge).point;
+   }
+  }
   if(a.type==='rect'){a.w=p.x-g.start.x;a.h=p.y-g.start.y;}
   else if(g.shape)a.points=shapePoints(g.shape,g.start,p);
   else if(g.edge!=null||g.tool==='marker'&&S.writing.straight){
@@ -607,7 +651,9 @@ function pointerMove(e){
  if(g.mode==='move'){let dx=p.x-g.last.x,dy=p.y-g.last.y;const selected=selectionBounds();if(page().infinite&&selected){dx=Math.max(dx,-selected.x);dy=Math.max(dy,-selected.y);}page().annotations.filter(a=>S.selection.has(a.id)).forEach(a=>translate(a,dx,dy));g.changed ||= Math.abs(dx)+Math.abs(dy)>.01;}
  g.last=p;drawInk();
 }
-function pointerUp(e){if(!gesture||gesture.pointer!==e.pointerId)return;const g=gesture;extraUp(g);
+function pointerUp(e){if(!gesture||gesture.pointer!==e.pointerId)return;const g=gesture;
+ if(g.edge!=null&&e.type==='pointerup')pointerMove(e);
+ extraUp(g);
  if(g.mode==='draw'){const a=g.annotation;if(a.type!=='rect'||Math.abs(a.w)>2&&Math.abs(a.h)>2){page().annotations.push(a);g.changed=true;}}
  if(g.mode==='select'){const b=selectionRect(g.start,g.last);if(b.w<4&&b.h<4){const found=page().annotations.findLast(a=>hitAnnotation(a,g.last,7/S.zoom));if(found)S.selection.add(found.id);}else page().annotations.filter(a=>intersects(bounds(a),b)).forEach(a=>S.selection.add(a.id));}
  gesture=null;if(g.changed&&g.mode==='room'){remember(g.before);run(()=>showPage({resetScroll:false}));return;}if(g.changed){if(page().infinite){const e=contentExtent(page());growExtent(page(),e.width,e.height);}remember(g.before);}if(page().infinite)paintInfinite(false);else drawInk();const c=$('#ink-canvas');if(c?.hasPointerCapture(e.pointerId))c.releasePointerCapture(e.pointerId);if(g.mode==='pan')requestAnimationFrame(checkActivePage);
@@ -855,7 +901,7 @@ function startText(p,edit=null,at=null,body=false){
  showRichToolbar(el);bindRichEditor(el,inner);
  document.addEventListener('pointerdown',richOutside,true);
 }
-function richOutside(e){if(!textarea)return;const el=richEls.get(textarea.id);if(el?.contains(e.target)||e.target.closest?.('.rich-toolbar,#modal,.rich-colors'))return;finishText();}
+function richOutside(e){if(!textarea)return;const el=richEls.get(textarea.id);if(el?.contains(e.target)||e.target.closest?.('.rich-toolbar,#modal,.rich-colors,.clip-menu'))return;finishText();}
 function finishText(){
  if(!textarea)return;const s=textarea;textarea=null;S.editingText=null;document.removeEventListener('pointerdown',richOutside,true);$('.rich-toolbar')?.remove();$('.rich-colors')?.remove();
  const el=richEls.get(s.id),inner=el?.querySelector('.rich');
@@ -865,7 +911,7 @@ function finishText(){
  if(!plain.trim()&&!/class="math/.test(html)){if(i>=0){list.splice(i,1);remember(s.before);}el.remove();richEls.delete(s.id);drawInk();return;}
  const a={id:s.id,type:'rich',flow:!!s.draft.flow,x:s.draft.x,y:s.draft.y,w:s.draft.w,size:s.draft.size,color:s.draft.color,html,plain:plain.slice(0,20000),h:Math.max(1,Math.ceil(inner.offsetHeight))};
  const old=i>=0?list[i]:null;el._html=null;
- if(old&&old.type==='rich'&&old.html===a.html&&old.x===a.x&&old.y===a.y&&old.w===a.w){drawInk();return;}
+ if(old&&old.type==='rich'&&old.html===a.html&&old.x===a.x&&old.y===a.y&&old.w===a.w&&old.size===a.size){drawInk();return;}
  const overflow=a.flow&&canFlow()?paginateBody(a,inner):[];
  if(old)list[i]=a;else list.push(a);
  if(overflow.length){
@@ -944,10 +990,18 @@ function insertRichHtml(inner,html){
  inner.focus({preventScroll:true});document.execCommand('insertHTML',false,html);renderMath(inner);
 }
 function bindRichEditor(el,inner){
- inner.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'||e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();finishText();return;}
+ inner.onkeydown=e=>{e.stopPropagation();
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='v'&&textarea)textarea.pastePlain=e.shiftKey;
+ if(e.key==='Escape'||e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();finishText();return;}
   if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&['b','i','u'].includes(e.key.toLowerCase())){e.preventDefault();document.execCommand({b:'bold',i:'italic',u:'underline'}[e.key.toLowerCase()]);}};
- inner.oninput=e=>{markdownShortcut(inner,e);positionRichToolbar(el);};
- inner.onpaste=e=>{e.preventDefault();const dt=e.clipboardData,html=dt.getData('text/html'),text=dt.getData('text/plain');insertRichHtml(inner,html&&html.trim()?sanitizeHtml(html):textToHtml(text));};
+ inner.oninput=e=>{materializeSize(inner);markdownShortcut(inner,e);positionRichToolbar(el);};
+ inner.oncontextmenu=e=>showClipMenu(e,inner,true);
+ inner.onpaste=e=>{
+  e.preventDefault();e.stopPropagation();
+  const dt=e.clipboardData,html=dt.getData('text/html'),text=dt.getData('text/plain');
+  if(textarea?.pastePlain){textarea.pastePlain=false;document.execCommand('insertText',false,text);return;}
+  insertRichHtml(inner,html&&html.trim()?sanitizeHtml(html):textToHtml(text));
+ };
  inner.ondrop=e=>{e.preventDefault();e.stopPropagation();const drop=captureDrop(e.dataTransfer);caretAt(e.clientX,e.clientY);const range=getSelection().rangeCount?getSelection().getRangeAt(0).cloneRange():null;run(async()=>{const html=await richFromDrop(drop);if(!html||!textarea)return;inner.focus({preventScroll:true});if(range){const s=getSelection();s.removeAllRanges();s.addRange(range);}insertRichHtml(inner,html);});};
  inner.ondragover=e=>{e.preventDefault();e.stopPropagation();};
  inner.onclick=e=>{const m=e.target.closest('.math[data-tex]');if(m)run(()=>editMath(inner,m));};
@@ -973,19 +1027,106 @@ function markdownShortcut(inner,e){
 }
 function firstText(el){const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);return w.nextNode();}
 const RICH_COLORS=['#1f1f1f','#1a73e8','#d93025','#188038','#9334e6','#e37400'];
+function showClipMenu(e,root,editing){
+ e.preventDefault();
+ document.querySelector('.clip-menu')?.remove();
+ const panel=document.createElement('div');panel.className='clip-menu';
+ const action=(title,key,fn)=>{
+  const b=document.createElement('button');b.type='button';b.textContent=title;
+  const k=document.createElement('small');k.textContent=key;b.append(k);
+  b.onmousedown=m=>m.preventDefault();
+  b.onclick=()=>{panel.remove();fn();};panel.append(b);
+ };
+ if(editing)action('剪切','Ctrl+X',()=>document.execCommand('cut'));
+ action('复制','Ctrl+C',copyReading);
+ if(editing){
+  action('保留源格式','Ctrl+V',()=>pasteInto(root,false));
+  action('仅粘贴文字','Ctrl+Shift+V',()=>pasteInto(root,true));
+  action('全选','Ctrl+A',()=>document.execCommand('selectAll'));
+ }
+ (root.closest('dialog')||document.body).append(panel);
+ panel.style.left=clamp(e.clientX,4,innerWidth-panel.offsetWidth-5)+'px';
+ panel.style.top=clamp(e.clientY,4,innerHeight-panel.offsetHeight-5)+'px';
+}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.clip-menu'))$('.clip-menu')?.remove();},true);
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.clip-menu')){e.stopImmediatePropagation();$('.clip-menu').remove();}},true);
+async function pasteInto(inner,plain){
+ inner.focus({preventScroll:true});
+ if(window.desktop?.pasteText){if(textarea)textarea.pastePlain=plain;window.desktop.pasteText(plain);return;}
+ try{
+  const data=await navigator.clipboard.read();
+  if(!inner.isConnected||!inner.isContentEditable)return;
+  for(const item of data){
+   if(!plain&&item.types.includes('text/html')){insertRichHtml(inner,sanitizeHtml(await (await item.getType('text/html')).text()));return;}
+   if(item.types.includes('text/plain')){document.execCommand('insertText',false,await (await item.getType('text/plain')).text());return;}
+  }
+ }catch{toast(plain?'按 Ctrl+Shift+V 粘贴纯文本':'按 Ctrl+V 保留格式粘贴');}
+}
+function materializeSize(inner){
+ for(const f of inner.querySelectorAll('font[size="7"]')){
+  f.removeAttribute('size');f.style.fontSize=(textarea?.pendingPt||12)+'pt';
+ }
+}
+function typePickers(bar,el){
+ const inner=el.querySelector('.rich'),font=bar.querySelector('.typeface'),pt=bar.querySelector('.points');
+ let saved;
+ function capture(){
+  const s=getSelection();if(s.rangeCount&&inner.contains(s.anchorNode)&&inner.contains(s.focusNode))saved=s.getRangeAt(0).cloneRange();
+ }
+ const reflect=()=>{
+  if(!textarea||!el.isConnected)return;
+  capture();
+  if(!saved||!inner.contains(saved.startContainer))return;
+  const node=saved.startContainer,css=getComputedStyle(node.nodeType===3?node.parentElement:node);
+  pt.value=+(parseFloat(css.fontSize)*.75).toFixed(1);
+  const face=css.fontFamily.split(',')[0].replace(/["']/g,'').trim();
+  if([...font.options].some(o=>o.value===face))font.value=face;
+ };
+ inner.addEventListener('keyup',reflect);inner.addEventListener('pointerup',()=>requestAnimationFrame(reflect));
+ bar.onpointerdown=e=>{capture();if(!e.target.closest('input,select'))e.preventDefault();};
+ function apply(kind){
+  if(!textarea)return;
+  const n=clamp(parseFloat(pt.value)||12,6,96);pt.value=n;
+  inner.focus({preventScroll:true});
+  if(saved&&inner.contains(saved.startContainer)){const s=getSelection();s.removeAllRanges();s.addRange(saved);}
+  document.execCommand('styleWithCSS',false,false);
+  if(kind==='font')document.execCommand('fontName',false,font.value);
+  else{
+   textarea.pendingPt=n;
+   if(!inner.textContent&& !inner.querySelector('.math')){
+    textarea.draft.size=n*4/3;placeRich(el,textarea.draft);
+   }else{
+    document.execCommand('fontSize',false,'7');materializeSize(inner);
+   }
+  }
+  capture();positionRichToolbar(el);
+ }
+ font.onchange=()=>apply('font');pt.onchange=()=>apply('size');
+ pt.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();apply('size');}};
+ reflect();
+}
+
 function showRichToolbar(el){
  $('.rich-toolbar')?.remove();const bar=document.createElement('div');bar.className='rich-toolbar';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','文字格式');
  const b=(cmd,label,title,extra='')=>`<button type="button" data-rich="${cmd}" title="${title}" aria-label="${title}" ${extra}>${label}</button>`;
- bar.innerHTML=b('p','正文','正文')+b('h1','H1','标题 1')+b('h2','H2','标题 2')+b('h3','H3','标题 3')+'<span class="rt-sep"></span>'+
+ bar.innerHTML='<select class="typeface" aria-label="字体">'+['Segoe UI','Calibri','Arial','Times New Roman','Georgia','Consolas','Microsoft YaHei','宋体','黑体','楷体','仿宋'].map(name=>'<option>'+name+'</option>').join('')+'</select><input class="points" aria-label="字号 (pt)" type="number" step="0.5" min="6" max="96" list="pt-options"><datalist id="pt-options">'+[8,9,10,11,12,14,16,18,20,22,24,28,32,36,48,56,72,96].map(n=>'<option>'+n+'</option>').join('')+'</datalist>'+b('paste-rich','保留格式','保留源格式')+b('paste-plain','纯文本','仅粘贴文字')+b('p','正文','正文')+b('h1','H1','标题 1')+b('h2','H2','标题 2')+b('h3','H3','标题 3')+'<span class="rt-sep"></span>'+
   b('bold','<b>B</b>','加粗 (Ctrl B)')+b('italic','<i>I</i>','斜体 (Ctrl I)')+b('underline','<u>U</u>','下划线 (Ctrl U)')+b('strikeThrough','<s>S</s>','删除线')+b('color','<span class="rt-color"></span>','文字颜色')+b('mark','<span class="rt-mark">ab</span>','高亮')+'<span class="rt-sep"></span>'+
   b('ul',icon('list'),'项目符号列表')+b('ol','1.','编号列表')+b('quote','❝','引用')+b('code','&lt;/&gt;','代码')+b('math','∑','插入公式（LaTeX）')+'<span class="rt-sep"></span>'+b('clear','✕','清除格式');
  $('#page-wrapper').append(bar);
- bar.onpointerdown=e=>e.preventDefault();
+ typePickers(bar,el);
  bar.onclick=e=>{const btn=e.target.closest('[data-rich]');if(!btn||!textarea)return;const inner=richEls.get(textarea.id)?.querySelector('.rich');if(!inner)return;inner.focus({preventScroll:true});richCommand(btn.dataset.rich,inner,btn);positionRichToolbar(el);};
  positionRichToolbar(el);
 }
-function positionRichToolbar(el){const bar=$('.rich-toolbar');if(!bar||!textarea)return;const a=textarea.draft,z=S.zoom,h=el.querySelector('.rich').offsetHeight*z,top=a.y*z-64;bar.style.left=Math.max(0,a.x*z)+'px';bar.style.top=(top<4?a.y*z+h+14:top)+'px';}
+function positionRichToolbar(el){
+ const bar=$('.rich-toolbar');if(!bar||!textarea)return;
+ const w=$('#page-wrapper').getBoundingClientRect(),r=el.getBoundingClientRect(),ws=$('#workspace').getBoundingClientRect();
+ const above=r.top-bar.offsetHeight-23;
+ const top=above>=ws.top+4?above:Math.min(ws.bottom-bar.offsetHeight-8,r.bottom+12);
+ bar.style.left=(clamp(r.left,ws.left+6,Math.max(ws.left+6,ws.right-bar.offsetWidth-8))-w.left)+'px';
+ bar.style.top=(Math.max(ws.top+5,top)-w.top)+'px';
+}
 function richCommand(cmd,inner,btn){
+ if(cmd==='paste-plain'||cmd==='paste-rich')return pasteInto(inner,cmd==='paste-plain');
  const exec=(c,v)=>document.execCommand(c,false,v);exec('styleWithCSS',false);
  if(['bold','italic','underline','strikeThrough'].includes(cmd))return exec(cmd);
  if(cmd==='p'||cmd==='h1'||cmd==='h2'||cmd==='h3')return exec('formatBlock','<'+cmd+'>');
@@ -2256,7 +2397,7 @@ const handlers={
  'folder-fold':b=>{const p=b.dataset.value;S.folded.has(p)?S.folded.delete(p):S.folded.add(p);renderLibrary();},
  'guide':async()=>{let d=S.docs.find(x=>x.guide);if(!d){d=makeGuide();await store.save(d);S.docs.push(d);}await openDoc(d.id);},
  'doc-menu':b=>showDocMenu(b.dataset.id),'rename':()=>renameDoc(),'settings':settings,'help':showHelp,'plugins':()=>pluginManager(),'plugin-tile':b=>{const i=b.dataset.id.indexOf(':'),t=P.tiles().find(x=>x.pluginId===b.dataset.id.slice(0,i)&&x.id===b.dataset.id.slice(i+1));return t?.run();},'plugin-newcard':b=>P.categories().find(x=>x.id===b.dataset.id)?.newCard?.run(),
- 'pick-text':toggleSelectText,'book-aa':openBook,'ruler':()=>ruler?.toggle(),'toolbox':toolsPopover,'picture-size':resizePicture,
+ 'pick-text':toggleSelectText,'pick-copy':copyReading,'book-aa':openBook,'ruler':()=>ruler?.toggle(),'toolbox':toolsPopover,'picture-size':resizePicture,
  'tool':b=>{if(S.tool===b.dataset.value&&['pen','eraser','marker','rect','text'].includes(S.tool))return toolsPopover(b);finishText();if(b.dataset.value==='comment'&&S.selection.size){const box=selectionBounds();startThreadAt({x:box.x+box.w+16,y:Math.max(12,box.y)},[...S.selection]);}S.tool=b.dataset.value;S.selection.clear();refreshTools();drawInk();},
  'color':b=>{if(S.tool==='marker')S.marker=b.dataset.value;else S.color=b.dataset.value;refreshTools();},
  'toggle-sidebar':b=>{setTimeout(alignGlobalBar,320);S.sidebar=!S.sidebar;$('.page-sidebar').classList.toggle('collapsed',!S.sidebar);$('.page-controls').classList.toggle('no-sidebar',!S.sidebar);b.classList.toggle('on',S.sidebar);b.setAttribute('aria-pressed',S.sidebar);if(page()?.infinite)requestAnimationFrame(()=>paintInfinite(false));},
@@ -2316,6 +2457,7 @@ document.addEventListener('copy',e=>{if(!canvasFocus(e)||!S.selection.size)retur
 document.addEventListener('cut',e=>{if(!canvasFocus(e)||!S.selection.size)return;e.preventDefault();copySelection(true,true);e.clipboardData.setData(CLIP_TYPE,JSON.stringify(S.clipboard));toast('已剪切');});
 document.addEventListener('paste',e=>{
  if(!canvasFocus(e))return;const dt=e.clipboardData;let items=null;
+ if(selecting)toggleSelectText();
  try{const raw=dt.getData(CLIP_TYPE);if(raw)items=JSON.parse(raw);}catch{}
  if(Array.isArray(items)&&items.length){e.preventDefault();S.clipboard=items.filter(a=>['pen','marker','text','rect','rich'].includes(a?.type));if(S.clipboard.some(a=>a.type==='rich'))S.clipboard=S.clipboard.map(a=>a.type==='rich'?{...a,html:sanitizeHtml(a.html)}:a);pasteClipboard();return;}
  const html=dt.getData('text/html'),text=dt.getData('text/plain');

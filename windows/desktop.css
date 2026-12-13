@@ -159,3 +159,21 @@ dialog.book-window[open]{display:flex;flex-direction:column;position:fixed;inset
 .book-flow img{display:block;max-width:94%;max-height:65vh;margin:auto}
 .book-flow [data-page]{display:block;height:0}
 .book-flow ::selection{background:#97d2ff;color:#142330}
+#pick-copy{color:var(--gx-blue);padding:4px 7px}
+#pick-text[aria-pressed=false]+#pick-copy{display:none}
+.book-flow,.ink-select,.book-flow *, .ink-select *{pointer-events:auto;-webkit-app-region:no-drag;touch-action:pan-y}
+.book-flow ::selection,.book-flow::selection,.rich-box.editing ::selection{background:#8cbfe9!important;color:#10223b!important}
+.rich-box.editing .rich{border-radius:0;box-shadow:0 0 0 calc(1px / var(--z)) #9cabbc;background:var(--gx-bg)}
+.rich-box.editing .rich-grip{top:calc(-17px / var(--z));height:calc(16px / var(--z));background:#dfe4ea;border-radius:3px 3px 0 0;cursor:move}
+.rich-box.editing .rich-grip::after{content:"";display:block;position:absolute;top:50%;left:50%;width:calc(24px / var(--z));height:calc(3px / var(--z));transform:translate(-50%,-50%);background:radial-gradient(circle,#657487 1px,transparent 1.4px) 0 50%/calc(5px / var(--z)) 100%}
+.rich-box.editing .rich-resize::after{background:#8493a6;height:calc(19px / var(--z))}
+.rich-toolbar,.clip-menu{background:var(--gx-bg);color:var(--gx-ink);border:1px solid var(--gx-line);box-shadow:0 3px 13px #10294425;border-radius:7px}
+.rich-toolbar{height:auto;padding:5px;max-width:calc(100vw - 24px);width:405px;flex-wrap:wrap;gap:2px;animation:none}
+.rich-toolbar button{border-radius:4px;font-size:13px;height:27px;min-width:26px;font-weight:500}
+.rich-toolbar button:hover,.clip-menu button:hover{background:var(--gx-soft);color:var(--gx-blue)}
+.rich-toolbar select,.rich-toolbar input{border:1px solid #9faaba;color:inherit;background:var(--gx-bg);font:14px "Segoe UI",sans-serif;height:27px;border-radius:4px}
+.rich-toolbar .typeface{width:124px}.rich-toolbar .points{width:68px;padding-left:5px}
+.clip-menu{position:fixed;z-index:10000;padding:5px;min-width:218px}
+.clip-menu button{display:flex;width:100%;padding:8px 10px;justify-content:space-between;align-items:center;gap:15px;color:inherit;font-size:14px;border-radius:4px}
+.clip-menu small{opacity:.68}
+.rich-box.editing .rich>p:only-child:has(>br:only-child)::before{content:"在此输入文字";font-size:14px}

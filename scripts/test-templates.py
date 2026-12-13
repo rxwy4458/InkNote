@@ -24,6 +24,14 @@ with sync_playwright() as pw:
   p.locator('#file-input').set_input_files({'name':'Reader.txt','mimeType':'text/plain','buffer':('文字选择测试 Hello world. '*600).encode()})
   click('#pick-text');p.wait_for_selector('.ink-select span')
   click('#book-aa');p.wait_for_selector('.book-flow')
+  p.context.grant_permissions(['clipboard-read','clipboard-write'])
+  area=p.locator('.book-flow').bounding_box()
+  p.mouse.move(area['x']+38,area['y']+14);p.mouse.down()
+  p.mouse.move(area['x']+210,area['y']+84,steps=13);p.mouse.up()
+  assert len(p.evaluate('()=>getSelection().toString()'))>10
+  shot('reader-selection')
+  click('#book-copy')
+  assert len(p.evaluate('()=>navigator.clipboard.readText()'))>10
   click('#larger');expect(p.locator('.book-window header output')).to_have_text('22')
   click('#after');expect(p.locator('.book-window footer output')).to_contain_text('2 /')
   p.select_option('.book-window select','scroll')
@@ -31,7 +39,11 @@ with sync_playwright() as pw:
   pdf=bytes(p.evaluate("""async()=>{const file=await PDFLib.PDFDocument.create();file.addPage().drawText('Select these words',{x:50,y:600});return Array.from(await file.save())}"""))
   p.locator('#file-input').set_input_files({'name':'select.pdf','mimeType':'application/pdf','buffer':pdf})
   click('#pick-text');p.wait_for_selector('.ink-select span')
-  p.locator('.ink-select span').first.select_text()
+  box=p.locator('.ink-select span').first.bounding_box()
+  p.mouse.move(box['x']+1,box['y']+9);p.mouse.down()
+  p.mouse.move(box['x']+box['width']-1,box['y']+9,steps=18);p.mouse.up()
+  p.keyboard.press('Control+c')
+  assert 'Select these words' in p.evaluate('()=>navigator.clipboard.readText()')
   assert 'Select these words' in p.evaluate('()=>getSelection().toString()')
   shot('select');act('home');p.wait_for_selector('.gx-new')
   print('Selectable PDF, reader type size and page turning passed',flush=True)
@@ -84,6 +96,17 @@ with sync_playwright() as pw:
      p.keyboard.press('Escape')
      p.mouse.move(545,315);p.mouse.down();p.mouse.move(720,451,steps=18);p.mouse.up()
      act('ruler');p.wait_for_selector('.gx-ruler')
+     rect=p.locator('.gx-ruler').bounding_box()
+     y=rect['y'];x=rect['x']+rect['width']/2
+     p.mouse.move(x-145,y-40);p.mouse.down();p.mouse.move(x-75,y-68,steps=6)
+     p.mouse.move(x+48,y+95,steps=8);p.mouse.move(x+155,y-30,steps=7);p.mouse.up()
+     ys=p.locator('#ink-canvas').evaluate('''(c,[cx,y])=>{
+      const r=c.getBoundingClientRect(),z=c.height/r.height,xx=Math.floor((cx-r.left)*z),yy=Math.round((y-r.top)*z);
+      const pixels=c.getContext('2d').getImageData(xx,yy-8,1,17).data;
+      return Array.from(pixels).filter((v,i)=>i%4===3&&v>10).length;
+     }''',[x+115,y])
+     assert ys>0,'Ruler missed edge'
+     shot('ruler-ink')
      handle=p.locator('.gx-ruler button').first.bounding_box()
      x=handle['x']+13;y=handle['y']+13
      p.mouse.move(x,y);p.mouse.down();p.mouse.move(x-45,y+105,steps=8);p.mouse.up()
@@ -126,8 +149,13 @@ with sync_playwright() as pw:
      act('toolbox');click('[data-layout=box]');p.keyboard.press('Escape')
      p.mouse.click(565,350)
      p.locator('.rich-box.editing:not(.gx-body) .rich').wait_for()
-     p.keyboard.insert_text('位置测试');p.keyboard.press('Escape')
+     p.keyboard.insert_text('位置测试')
+     p.keyboard.press('Control+a')
+     p.locator('.points').fill('24');p.locator('.points').press('Enter')
+     shot('typeface')
+     p.keyboard.press('Escape')
      expect(p.locator('.rich-box .rich').first).to_contain_text('位置测试')
+     assert p.locator('.rich-box .rich').first.evaluate("el=>Array.from(el.querySelectorAll('*')).some(e=>getComputedStyle(e).fontSize==='32px')"),'Size was not saved'
      act('undo');p.wait_for_timeout(300)
      print('Paragraph pagination, text box positioning and undo passed',flush=True)
     if module=='infinite':
