@@ -1,0 +1,25 @@
+{
+  "xtemplate": 1,
+  "id": "goodnotesx.templates.tianzige",
+  "name": "Tianzige (田字格)",
+  "description": "Chinese character practice squares with crisp borders and dashed horizontal and vertical centerlines.",
+  "license": "MIT",
+  "tags": ["grid", "chinese", "calligraphy", "study"],
+  "params": {
+    "cell": { "type": "length", "default": "14mm", "min": "8mm", "max": "24mm", "label": "Cell size", "role": "spacing" },
+    "rowGap": { "type": "length", "default": "3mm", "min": "0mm", "max": "10mm", "label": "Row gap" }
+  },
+  "items": [
+    { "type": "group", "inset": ["16mm", "12mm", "14mm", "12mm"], "children": [
+      { "type": "repeat", "axis": "y", "period": "cell + rowGap", "fit": "center", "children": [
+        { "type": "group", "x": 0, "y": 0, "w": "100%", "h": "cell", "children": [
+          { "type": "repeat", "axis": "x", "period": "cell", "fit": "center", "children": [
+            { "type": "rect", "x": 0, "y": 0, "w": "100%", "h": "100%", "stroke": "accent", "strokeWidth": "0.3mm", "fill": "none" },
+            { "type": "hline", "y": "50%", "strokeWidth": "0.2mm", "dash": ["1mm", "1mm"], "opacity": 0.55 },
+            { "type": "vline", "x": "50%", "strokeWidth": "0.2mm", "dash": ["1mm", "1mm"], "opacity": 0.55 }
+          ]}
+        ]}
+      ]}
+    ]}
+  ]
+}

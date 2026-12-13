@@ -1,0 +1,33 @@
+{
+  "xtemplate": 1,
+  "id": "goodnotesx.templates.monthly-planner",
+  "name": "Monthly Planner (月计划表)",
+  "description": "A seven-column monthly calendar grid with weekday headers and a ruled goals and notes section below.",
+  "license": "MIT",
+  "tags": ["planner", "calendar", "grid"],
+  "params": {
+    "weeks": { "type": "integer", "default": 5, "min": 4, "max": 6, "label": "Week rows" }
+  },
+  "items": [
+    { "type": "text", "text": "MONTHLY PLANNER", "x": "12mm", "y": "16mm", "size": "4mm", "weight": "bold", "fill": "accent" },
+    { "type": "hline", "y": "20mm", "x1": "12mm", "x2": "100% - 12mm", "stroke": "accent", "strokeWidth": "0.35mm" },
+    { "type": "group", "x": "12mm", "y": "24mm", "w": "100% - 24mm", "h": "8mm", "children": [
+      { "type": "repeat", "axis": "x", "count": 7, "children": [
+        { "type": "text", "text": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "x": "50%", "y": "5.5mm", "size": "3mm", "weight": "bold", "align": "center", "fill": "accent" }
+      ]}
+    ]},
+    { "type": "group", "x": "12mm", "y": "32mm", "w": "100% - 24mm", "h": "66% - 24mm", "children": [
+      { "type": "rect", "x": 0, "y": 0, "w": "100%", "h": "100%", "rx": "1.5mm", "stroke": "accent", "strokeWidth": "0.35mm", "fill": "none" },
+      { "type": "repeat", "axis": "xy", "count": [7, "weeks"], "children": [
+        { "type": "rect", "x": 0, "y": 0, "w": "100%", "h": "100%", "strokeWidth": "0.22mm", "opacity": 0.6, "fill": "none" },
+        { "type": "rect", "x": "1.5mm", "y": "1.5mm", "w": "5.5mm", "h": "4.5mm", "rx": "0.8mm", "strokeWidth": "0.18mm", "opacity": 0.35, "fill": "none" }
+      ]}
+    ]},
+    { "type": "text", "text": "Goals & Notes", "x": "12mm", "y": "66% + 16mm", "size": "3.2mm", "weight": "bold", "fill": "accent" },
+    { "type": "group", "x": "12mm", "y": "66% + 19mm", "w": "100% - 24mm", "h": "34% - 31mm", "children": [
+      { "type": "repeat", "axis": "y", "period": "8mm", "children": [
+        { "type": "hline", "y": "100%", "opacity": 0.65 }
+      ]}
+    ]}
+  ]
+}

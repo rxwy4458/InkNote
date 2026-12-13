@@ -1,4 +1,14 @@
-# 墨页 InkNote 0.8.0
+# 墨页 InkNote
+
+## Android 原生版 7.0.0
+
+[安卓源码](android-native/) · [ARM64-v8a 构建](https://github.com/rxwy4458/InkNote/actions/workflows/android-native.yml) · [模块开发说明](android-native/docs/MODULES.md)
+
+Android Studio 请打开 `android-native/`，选用 JDK 17。命令行在此目录执行 `bash gradlew :app:assembleDebug`。GitHub Actions 的 InkNote-native-arm64-v8a 产物含 APK 和 SHA-256。调试证书可能随构建变化，换版本前请导出资料。
+
+本目录来自 GoodNotesX 7.0.0 的 e275d347，保留应用名称、包名与原授权。原墨页移动工程在 `mobile/`，Windows 桌面端在 `app/` 和 `desktop/`。两版模板用 .gnxt 交换，文档存储各自独立。
+
+## Windows 0.8.0
 
 在文档库打开「模板库」导入、另存或导出 .gnxt。选中预设后点「用模板新建」。自由笔记从左上起笔，无限画布支持向四周延伸。讨论提纲在发表前仍可编辑。
 

@@ -1,0 +1,25 @@
+{
+  "xtemplate": 1,
+  "id": "goodnotesx.cover.kraft",
+  "name": "Classic Kraft (复古牛皮纸)",
+  "description": "Warm kraft paper cover with a stitched espresso binding spine and crisp ivory title placard.",
+  "license": "MIT",
+  "kind": "cover",
+  "tags": ["minimal", "kraft", "warm"],
+  "params": {
+    "cover": { "type": "color", "default": "#CCA97E", "label": "Cover colour" },
+    "spine": { "type": "color", "default": "#5C4033", "label": "Spine colour" },
+    "label": { "type": "color", "default": "#FCFBF7", "label": "Label colour" }
+  },
+  "items": [
+    { "type": "rect", "x": 0, "y": 0, "w": "100%", "h": "100%", "fill": "cover", "stroke": "none" },
+    { "type": "rect", "x": 0, "y": 0, "w": "12%", "h": "100%", "fill": "spine", "stroke": "none" },
+    { "type": "vline", "x": "9.5%", "y1": "3%", "y2": "97%", "stroke": "#E7D5BE", "strokeWidth": "0.35mm", "dash": ["2mm", "1.5mm"], "opacity": 0.65 },
+    { "type": "rect", "x": "23%", "y": "20%", "w": "62%", "h": "24%", "rx": "2.5mm", "fill": "label", "stroke": "#B59268", "strokeWidth": "0.4mm" },
+    { "type": "group", "x": "28%", "y": "25%", "w": "52%", "h": "14%", "children": [
+      { "type": "hline", "y": "35%", "stroke": "#C9B398", "strokeWidth": "0.3mm" },
+      { "type": "hline", "y": "80%", "stroke": "#C9B398", "strokeWidth": "0.3mm" }
+    ]},
+    { "type": "rect", "x": "91%", "y": 0, "w": "2.5%", "h": "100%", "fill": "spine", "stroke": "none", "opacity": 0.85 }
+  ]
+}

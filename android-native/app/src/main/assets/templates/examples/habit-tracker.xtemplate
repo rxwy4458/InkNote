@@ -1,0 +1,39 @@
+{
+  "xtemplate": 1,
+  "id": "goodnotesx.templates.habit-tracker",
+  "name": "Habit Tracker (习惯打卡表)",
+  "description": "A 31-day monthly habit tracking table with space to list daily habits and check off each day.",
+  "license": "MIT",
+  "tags": ["planner", "tracker", "grid"],
+  "params": {
+    "habits": { "type": "integer", "default": 16, "min": 6, "max": 28, "label": "Habit rows" },
+    "days": { "type": "integer", "default": 31, "min": 28, "max": 31, "label": "Days" }
+  },
+  "items": [
+    { "type": "text", "text": "HABIT TRACKER", "x": "12mm", "y": "16mm", "size": "4mm", "weight": "bold", "fill": "accent" },
+    { "type": "text", "text": "Month:", "x": "100% - 58mm", "y": "16mm", "size": "3.2mm", "fill": "accent" },
+    { "type": "hline", "y": "17mm", "x1": "100% - 44mm", "x2": "100% - 12mm", "stroke": "accent", "strokeWidth": "0.3mm" },
+    { "type": "group", "x": "12mm", "y": "24mm", "w": "100% - 24mm", "h": "100% - 38mm", "children": [
+      { "type": "rect", "x": 0, "y": 0, "w": "100%", "h": "100%", "rx": "1.5mm", "stroke": "accent", "strokeWidth": "0.35mm", "fill": "none" },
+      { "type": "text", "text": "Habit", "x": "3mm", "y": "6mm", "size": "3mm", "weight": "bold", "fill": "accent" },
+      { "type": "hline", "y": "9mm", "stroke": "accent", "strokeWidth": "0.35mm" },
+      { "type": "vline", "x": "28%", "stroke": "accent", "strokeWidth": "0.35mm" },
+      { "type": "group", "x": "28%", "y": 0, "w": "72%", "h": "9mm", "children": [
+        { "type": "repeat", "axis": "x", "count": "days", "children": [
+          { "type": "vline", "x": 0, "opacity": 0.45 },
+          { "type": "text", "text": "{i + 1}", "x": "50%", "y": "6mm", "size": "2.2mm", "align": "center", "fill": "accent" }
+        ]}
+      ]},
+      { "type": "group", "x": 0, "y": "9mm", "w": "100%", "h": "100% - 9mm", "children": [
+        { "type": "repeat", "axis": "y", "count": "habits", "children": [
+          { "type": "hline", "y": "100%", "opacity": 0.55 }
+        ]},
+        { "type": "group", "x": "28%", "y": 0, "w": "72%", "h": "100%", "children": [
+          { "type": "repeat", "axis": "x", "count": "days", "children": [
+            { "type": "vline", "x": 0, "opacity": 0.35 }
+          ]}
+        ]}
+      ]}
+    ]}
+  ]
+}

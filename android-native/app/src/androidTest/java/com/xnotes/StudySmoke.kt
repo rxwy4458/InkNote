@@ -1,0 +1,180 @@
+package com.xnotes
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import com.xnotes.core.geometry.Pt
+import com.xnotes.core.tools.Tool
+import com.xnotes.ui.Editor
+import com.xnotes.modules.*
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+
+/** Runs in the installed app, with its actual activity, document store and Android WebView. */
+class StudySmoke : Instrumentation() {
+    override fun onCreate(arguments: Bundle?) { start() }
+
+    private fun <T> ui(block: () -> T): T {
+        val task = FutureTask<T> { block() }
+        runOnMainSync(task)
+        return task.get()
+    }
+
+    private fun waitFor(message: String, condition: () -> Boolean) {
+        repeat(140) {
+            if (ui(condition)) return
+            Thread.sleep(150)
+        }
+        error(message)
+    }
+
+    private fun web(v: View): WebView? {
+        if (v is WebView && v.isShown && v.width > 0 && v.height > 0) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) web(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun js(view: WebView, body: String): String {
+        val result = java.util.concurrent.CompletableFuture<String>()
+        ui { view.evaluateJavascript("(function(){try{" + body + "}catch(e){return e.message}})()") { result.complete(it) } }
+        return result.get(6, TimeUnit.SECONDS)
+    }
+
+    private fun motion(ed: Editor, action: Int, vararg points: Pt) {
+        val time = SystemClock.uptimeMillis()
+        val ids = Array(points.size) { i -> MotionEvent.PointerProperties().apply {
+            id = i
+            toolType = MotionEvent.TOOL_TYPE_FINGER
+        } }
+        val coords = Array(points.size) { i -> MotionEvent.PointerCoords().apply {
+            x = points[i].x.toFloat()
+            y = points[i].y.toFloat()
+            pressure = 0.5f
+            size = .1f
+        } }
+        val event = MotionEvent.obtain(time - 20, time, action, points.size, ids, coords, 0, 0, 1f, 1f, 0, 0,
+            android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+        ed.view.dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    private fun capture(name: String) {
+        Thread.sleep(650)
+        val bitmap = uiAutomation.takeScreenshot() ?: return
+        targetContext.openFileOutput(name + ".png", 0).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
+
+    override fun onStart() {
+        val output = Bundle()
+        try {
+            val activity = startActivitySync(Intent(targetContext, EditorActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val field = EditorActivity::class.java.getDeclaredField("editor").apply { isAccessible = true }
+            waitFor("Editor not initialized") { (field.get(activity) as? Editor)?.browseRoot != null }
+            Thread.sleep(3000)
+            val ed = ui { field.get(activity) as Editor }
+            val root = ui { requireNotNull(ed.browseRoot) }
+            fun open(kind: String) {
+                val module = if (kind == "board") FreeModule else PostModule
+                val raw = Preset("Smoke-" + kind, module, module.defaults).encode()
+                val path = requireNotNull(ed.createFromPreset(root, ed.browseRootDocId(root), "Smoke-" + kind, Preset.decode(raw)))
+                ui { ed.tabs.open(path) }
+            }
+            open("board")
+            waitFor("Missing native board") { ed.noteOpen && ed.view.isShown && ed.view.width > 0 &&
+                ed.state.document.pages.singleOrNull()?.scrollPaper?.free == true }
+            ui { ed.fitWidth() }
+            waitFor("No room to pan") { ed.state.maxScrollX() > 0.0 && ed.state.maxScrollY() > 0.0 }
+            ui {
+                val page = ed.state.document.pages.single()
+                val width = ed.view.width.toDouble()
+                val height = ed.view.height.toDouble()
+                ed.selectTool(Tool.PEN)
+                ed.controller.fingerDraws = true
+                motion(ed, 0, Pt(.22*width,.35*height))
+                motion(ed, 2, Pt(.65*width,.42*height))
+                motion(ed, 1, Pt(.65*width,.42*height))
+                check(page.items.isNotEmpty()) { "Ink did not land" }
+                val before = page.items.size
+                ed.typeAt(ed.state.viewportToContent(Pt(.2*width,.25*height)), false)
+                check(ed.controller.isEditingText) { "Missing text editor" }
+                targetContext.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("note", "Free canvas"))
+                ed.pastePlainAtCaret()
+                ed.controller.commitTextEdit()
+                check(page.items.size > before) { "No text after commit" }
+                ed.setScrollPaper(page, page.scrollPaper!!.copy(pattern = com.xnotes.core.model.PagePattern.GRID, spacingMm = 8, margin = true, started = 1797000000000L))
+                ed.selectTool(Tool.PEN)
+            }
+            Thread.sleep(1000)
+            ui {
+                ed.toggleRuler()
+                val ruler = ed.controller.ruler
+                val c = ruler.center
+                val d = .30 * minOf(ed.view.width, ed.view.height)
+                val u = Pt(d,0.0)
+                val v = Pt(.80*d,.60*d)
+                val z = ed.state.zoom
+                motion(ed, 0, c + u)
+                motion(ed, 261, c + u, c - u)
+                motion(ed, 2, c + v, c - v)
+                motion(ed, 262, c + v, c - v)
+                motion(ed, 1, c + v)
+                val angleError = Math.IEEEremainder(ruler.angleRad - kotlin.math.atan2(.6,.8), 2 * Math.PI)
+                check(kotlin.math.abs(angleError) < .04 && z == ed.state.zoom) {
+                    "Ruler angle " + ruler.angleRad + " zoom " + ed.state.zoom
+                }
+            }
+            capture("board")
+            ui {
+                ed.toggleRuler()
+                ed.selectTool(Tool.PAN)
+                val start = Pt(ed.view.width * .7, ed.view.height * .6)
+                val end = Pt(ed.view.width * .3, ed.view.height * .3)
+                motion(ed, 0, start)
+                motion(ed, 2, end)
+                motion(ed, 1, end)
+                check(ed.state.scrollX > 0 && ed.state.scrollY > 0) { "Pan did not move in both axes" }
+                ed.state.scrollX = -50000.0
+                ed.state.scrollY = -50000.0
+                ed.state.clampScroll()
+                check(ed.state.scrollX == ed.state.minScrollX() && ed.state.scrollY == ed.state.minScrollY())
+            }
+            open("discussion")
+            waitFor("Missing discussion WebView") { web(activity.window.decorView) != null }
+            val browser = ui { requireNotNull(web(activity.window.decorView)) }
+            Thread.sleep(2400)
+            val status = js(browser, """
+                const field=document.getElementById('composer');
+                if(!field || !field.offsetHeight) return document.body.innerText.slice(0,160);
+                function post(text){field.value=text;field.dispatchEvent(new Event('input'));document.getElementById('submit').click()}
+                post('How does the ruler work?');
+                post('Rotate with two fingers.');
+                document.querySelector('#threads [data-act=like]').click();
+                document.querySelector('#threads [data-act=reply]').click();
+                post('The scale follows the page.');
+                document.querySelector('[data-act=newest]').click();
+                document.querySelector('#threads [data-act=fold]').click();
+                if(document.querySelector('#threads .reply'))return 'fold';
+                document.querySelector('#threads [data-act=fold]').click();
+                return !!document.querySelector('#threads .reply') && !!document.querySelector('#threads [aria-pressed=true]');
+            """)
+            capture("discussion")
+            check(status == "true") { "Thread interaction: " + status }
+            check(ui { ed.state.document.studyData.orEmpty().contains("scale follows") })
+            output.putString("study", "STUDY_SMOKE_OK")
+            finish(Activity.RESULT_OK, output)
+        } catch (e: Throwable) {
+            android.util.Log.e("StudySmoke", "Failed", e)
+            output.putString("study", e.stackTraceToString().take(2500))
+            finish(Activity.RESULT_CANCELED, output)
+        }
+    }
+}

@@ -1,0 +1,27 @@
+{
+  "xtemplate": 1,
+  "id": "goodnotesx.cover.classic-blue",
+  "name": "Classic Blue (经典海蓝)",
+  "description": "Goodnotes-style classic blue notebook cover with a tactile binding spine and a clean white title label.",
+  "license": "MIT",
+  "kind": "cover",
+  "tags": ["minimal", "classic", "blue"],
+  "params": {
+    "cover": { "type": "color", "default": "#1B74E4", "label": "Cover colour" },
+    "spine": { "type": "color", "default": "#1258B8", "label": "Spine colour" },
+    "label": { "type": "color", "default": "#FFFFFF", "label": "Label colour" }
+  },
+  "items": [
+    { "type": "rect", "x": 0, "y": 0, "w": "100%", "h": "100%", "fill": "cover", "stroke": "none" },
+    { "type": "rect", "x": 0, "y": 0, "w": "11%", "h": "100%", "fill": "spine", "stroke": "none" },
+    { "type": "vline", "x": "11%", "stroke": "#0A3A80", "strokeWidth": "0.5mm", "opacity": 0.45 },
+    { "type": "vline", "x": "11% + 0.6mm", "stroke": "#FFFFFF", "strokeWidth": "0.4mm", "opacity": 0.25 },
+    { "type": "rect", "x": "22%", "y": "21%", "w": "64%", "h": "25%", "rx": "3.5mm", "fill": "label", "stroke": "#E2E8F0", "strokeWidth": "0.35mm" },
+    { "type": "group", "x": "27%", "y": "26%", "w": "54%", "h": "16%", "children": [
+      { "type": "hline", "y": "30%", "stroke": "#CBD5E1", "strokeWidth": "0.3mm" },
+      { "type": "hline", "y": "62%", "stroke": "#CBD5E1", "strokeWidth": "0.3mm" },
+      { "type": "hline", "y": "94%", "stroke": "#CBD5E1", "strokeWidth": "0.3mm" }
+    ]},
+    { "type": "hline", "y": "88%", "x1": "11%", "x2": "100%", "stroke": "#FFFFFF", "strokeWidth": "0.35mm", "opacity": 0.22 }
+  ]
+}

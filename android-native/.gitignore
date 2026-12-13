@@ -1,0 +1,40 @@
+# --- Planning / spec / AI artifacts (never commit) ---
+CLAUDE.md
+.claude/
+
+# --- Gradle ---
+.gradle/
+build/
+**/build/
+# PDFium's build/ headers are vendored sources, not build output.
+!app/src/main/cpp/pdfium/build/
+
+# --- Android Studio / IntelliJ ---
+.idea/
+*.iml
+*.iws
+*.ipr
+captures/
+.cxx/
+output.json
+
+# --- Local machine config (SDK path, secrets) ---
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# --- Misc ---
+.DS_Store
+*.log
+
+# Restored at Gradle configuration time
+/app/src/main/cpp/grammars/bash/parser.c
+/app/src/main/cpp/grammars/cpp/parser.c
+/app/src/main/cpp/grammars/kotlin/parser.c
+/app/src/main/cpp/grammars/php/parser.c
+/app/src/main/cpp/grammars/rust/parser.c
+/app/src/main/cpp/grammars/typescript/parser.c
+/app/src/main/jniLibs/arm64-v8a/libxnotests.so
+/app/src/main/jniLibs/armeabi-v7a/libxnotests.so
+/app/src/main/jniLibs/x86_64/libxnotests.so

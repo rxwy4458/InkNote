@@ -1,0 +1,50 @@
+name: InkNote · Android native ARM64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android-native/**', '.github/workflows/android-native.yml']
+  pull_request:
+    paths: ['android-native/**', '.github/workflows/android-native.yml']
+permissions:
+  contents: read
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: android-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          fi
+      - name: Check resources and native libraries
+        run: python3 tools/check_project.py
+      - name: Use the official Gradle distribution on the hosted runner
+        run: sed -i 's|repo.huaweicloud.com/gradle/|services.gradle.org/distributions/|' gradle/wrapper/gradle-wrapper.properties
+      - name: Build debug APKs
+        run: bash gradlew --no-daemon :app:assembleDebug
+      - name: Verify ARM64 package
+        run: |
+          mkdir -p compiled
+          apk="app/build/outputs/apk/debug/app-arm64-v8a-debug.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          cp "$apk" compiled/GoodNotesX-7.0.0-arm64-v8a.apk
+          cd compiled && sha256sum *.apk | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InkNote-native-arm64-v8a
+          path: android-native/compiled/
+          if-no-files-found: error
+      - name: Run unit tests and offline discussion tests
+        run: |
+          bash gradlew --no-daemon :app:testDebugUnitTest
+          node --test study/tests/*.mjs
