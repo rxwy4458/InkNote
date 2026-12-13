@@ -382,7 +382,7 @@ private fun BackstageContent(
                 // Flush with the screen's edge, so only its open side is rounded.
                 val shape = MaterialTheme.shapes.large.copy(topStart = CornerSize(0.dp), bottomStart = CornerSize(0.dp))
                 BackstageSidebar(
-                    Modifier.width(DRAWER_WIDTH).background(palette.menuBg.toComposeColor(), shape).clip(shape).padding(vertical = SHEET_MARGIN),
+                    Modifier.width(DRAWER_WIDTH).background(if (palette.isDark) Color(0xFF121E2C) else Color(0xFFF4F6FA), shape).clip(shape).padding(vertical = SHEET_MARGIN),
                     nav, dismissDrawer,
                 )
             }
@@ -417,7 +417,7 @@ private fun BackstageContent(
                         val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
                         layout(w, placeable.height) { placeable.place(0, 0) }
                     }
-                    .background(if (palette.isDark) palette.bg.toComposeColor() else Color(0xFFF2F5F9)),
+                    .background(if (palette.isDark) palette.bg.toComposeColor() else Color(0xFFF4F6FA)),
             ) { measurables, constraints ->
                 val shown = measurables[if (railed) 0 else 1].measure(Constraints(maxHeight = constraints.maxHeight, minHeight = constraints.maxHeight))
                 layout(constraints.maxWidth, constraints.maxHeight) { shown.place(0, 0) }
@@ -472,6 +472,11 @@ private class SidebarNav(
 
 /** The full sidebar, drawn on the surface its caller gives it: a floating sheet on wide screens, a slide-over drawer on phones. */
 @Composable
+private fun InkNoteLogo() {
+    Image(androidx.compose.ui.res.painterResource(R.drawable.inknote_mark), null, Modifier.size(39.dp))
+}
+
+@Composable
 private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: () -> Unit) {
     val palette = LocalPalette.current
     Column(modifier.fillMaxHeight().padding(vertical = 8.dp)) {
@@ -479,15 +484,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(26.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(7.dp))
-                    .background(palette.accent.toComposeColor()),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(XnotesIcons.bookOpen, null, tint = palette.onAccent.toComposeColor(), modifier = Modifier.size(17.dp))
-            }
+            InkNoteLogo()
             Spacer(Modifier.width(10.dp))
             Text("InkNote", color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(Modifier.weight(1f))
@@ -609,7 +606,7 @@ private fun BackstageMain(
                 } else if (!sidebarOpen) {
                     Tooltip(stringResource(R.string.show_sidebar)) {
                         IconButton(onClick = onShowSidebar) {
-                            Icon(XnotesIcons.menu, stringResource(R.string.show_sidebar), tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
+                            Icon(XnotesIcons.menu, stringResource(R.string.show_sidebar), tint = palette.accent.toComposeColor(), modifier = Modifier.size(24.dp))
                         }
                     }
                 }
@@ -636,7 +633,7 @@ private fun Modifier.sidebarRow(selected: Boolean): Modifier {
         .padding(horizontal = ROW_INSET, vertical = 2.dp)
         .height(44.dp)
         .clip(shape)
-        .then(if (selected) Modifier.background(LocalPalette.current.selectionBackground.toComposeColor()) else Modifier)
+        .then(if (selected) Modifier.background(if (LocalPalette.current.isDark) Color(0xFF283F59) else Color(0xFFDFECFD)) else Modifier)
 }
 
 /** Content padding inside a sidebar row's pill, wider on the text side (see the menus' rows). */
@@ -652,11 +649,11 @@ private fun Command(icon: ImageVector, label: String, selected: Boolean = false,
             .padding(SIDEBAR_ROW_PADDING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = label, tint = (if (selected) palette.selectionForeground else palette.accent).toComposeColor(), modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = label, tint = palette.accent.toComposeColor(), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
         Text(
             label,
-            color = if (selected) palette.selectionForeground.toComposeColor() else palette.text.toComposeColor(),
+            color = if (selected) palette.accent.toComposeColor() else palette.text.toComposeColor(),
             fontSize = 15.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             modifier = Modifier.weight(1f),
@@ -681,7 +678,7 @@ private fun RailItem(icon: ImageVector, label: String, selected: Boolean = false
                     .background(if (selected) palette.selectionBackground.toComposeColor() else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, if (labelled) null else label, tint = (if (selected) palette.selectionForeground else palette.accent).toComposeColor(), modifier = Modifier.size(20.dp))
+                Icon(icon, if (labelled) null else label, tint = palette.accent.toComposeColor(), modifier = Modifier.size(20.dp))
             }
             if (labelled) {
                 Spacer(Modifier.height(4.dp))
@@ -946,10 +943,11 @@ private fun ExplorerSection(
                 if (!sidebarOpen) {
                     Tooltip(stringResource(R.string.show_sidebar)) {
                         IconButton(onClick = onShowSidebar) {
-                            Icon(XnotesIcons.menu, stringResource(R.string.show_sidebar), tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
+                            Icon(XnotesIcons.menu, stringResource(R.string.show_sidebar), tint = palette.accent.toComposeColor(), modifier = Modifier.size(24.dp))
                         }
                     }
                     Spacer(Modifier.width(4.dp))
+                    InkNoteLogo()
                     Text("InkNote", color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
             }
@@ -1759,7 +1757,7 @@ private fun ExplorerSection(
         // The header floats over the files; its controls take on their own backing once files slide under them.
         Column(Modifier.fillMaxWidth()) {
             // Header: where we are, then search, the layout switcher, View options and ⋮.
-            BoxWithConstraints(Modifier.fillMaxWidth().background(palette.panel.toComposeColor())) {
+            BoxWithConstraints(Modifier.fillMaxWidth().background(if (palette.isDark) Color(0xFF192636) else Color.White)) {
                 val wide = maxWidth >= 760.dp
                 val headerWidth = maxWidth
                 Row(Modifier.fillMaxWidth().height(EXPLORER_HEADER), verticalAlignment = Alignment.CenterVertically) {
@@ -1771,7 +1769,7 @@ private fun ExplorerSection(
                                         .clip(CircleShape).clickable(role = Role.Button, onClick = onShowSidebar),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(XnotesIcons.menu, stringResource(R.string.show_sidebar), tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
+                                    Icon(XnotesIcons.menu, stringResource(R.string.show_sidebar), tint = palette.accent.toComposeColor(), modifier = Modifier.size(24.dp))
                                 }
                             }
                         }
@@ -1808,7 +1806,10 @@ private fun ExplorerSection(
                                 Text(stringResource(R.string.in_every_folder), color = palette.textDim.toComposeColor(), fontSize = 14.sp, maxLines = 1)
                                 ExplorerIcon(XnotesIcons.close, stringResource(R.string.clear_colour_filter), palette.textDim.toComposeColor()) { colorFilter = null; selection.clear() }
                             } else if (stack.isEmpty()) {
-                                LibraryTitle(stringResource(R.string.gn_documents))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (!sidebarOpen && headerWidth >= 330.dp) InkNoteLogo()
+                                    LibraryTitle(stringResource(R.string.gn_documents))
+                                }
                             } else Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     XnotesIcons.home, stringResource(R.string.top_folder),

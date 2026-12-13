@@ -1578,9 +1578,10 @@ class CanvasState(
      * are the fills under it, which the view then paints live beneath it.
      */
     private fun cacheItems(page: Page): InkItems {
-        val n = PageLayers.underText(page.items)
-        val under = if (flowLifted) emptyList() else page.items.subList(0, n).filter { !isLiftedItem(it) }
-        val over = page.items.subList(n, page.items.size).filter { !isLiftedItem(it) && !it.isHighlighterInk() }
+        val visible = page.visibleItems
+        val n = PageLayers.underText(visible)
+        val under = if (flowLifted) emptyList() else visible.subList(0, n).filter { !isLiftedItem(it) }
+        val over = visible.subList(n, visible.size).filter { !isLiftedItem(it) && !it.isHighlighterInk() }
         return InkItems(under, over)
     }
 
@@ -1887,13 +1888,14 @@ class CanvasState(
 
     /** Repaint [page]'s cached ink where it meets [region]: the fills under its typed text, the text, then the rest. */
     private fun paintInk(page: Page, r: Renderer, region: Rect) {
-        val n = PageLayers.underText(page.items)
+        val visible = page.visibleItems
+        val n = PageLayers.underText(visible)
         val f = fade
         if (!flowLifted) {
-            InkFade.paint(page.items.subList(0, n), r, f, { !isLiftedItem(it) && it.paintBounds().intersects(region) }) { it.paint(r) }
+            InkFade.paint(visible.subList(0, n), r, f, { !isLiftedItem(it) && it.paintBounds().intersects(region) }) { it.paint(r) }
             paintFlow?.invoke(page, r, region)
         }
-        InkFade.paint(page.items.subList(n, page.items.size), r, f, {
+        InkFade.paint(visible.subList(n, visible.size), r, f, {
             !isLiftedItem(it) && !it.isHighlighterInk() && it.paintBounds().intersects(region)
         }) { it.paint(r) }
     }
@@ -1904,14 +1906,16 @@ class CanvasState(
      */
     fun paintUnderText(page: Page, r: Renderer, region: Rect) {
         if (!flowLifted) return
-        val n = PageLayers.underText(page.items)
-        InkFade.paint(page.items.subList(0, n), r, fade, { !isLiftedItem(it) && it.paintBounds().intersects(region) }) { it.paint(r) }
+        val visible = page.visibleItems
+        val n = PageLayers.underText(visible)
+        InkFade.paint(visible.subList(0, n), r, fade, { !isLiftedItem(it) && it.paintBounds().intersects(region) }) { it.paint(r) }
     }
 
     /** True when [item] is one of the fills under [page]'s typed text. */
     fun isUnderText(page: Page, item: CanvasItem): Boolean {
-        val n = PageLayers.underText(page.items)
-        for (i in 0 until n) if (page.items[i] === item) return true
+        val visible = page.visibleItems
+        val n = PageLayers.underText(visible)
+        for (i in 0 until n) if (visible[i] === item) return true
         return false
     }
 
@@ -2248,7 +2252,7 @@ class CanvasState(
         }
         if (hlCaches.isNotEmpty()) {
             val keep = HashSet<Stroke>()
-            for (p in near) for (it in p.items) if (it is Stroke && it.tool == Tool.HIGHLIGHTER) keep.add(it)
+            for (p in near) for (it in p.visibleItems) if (it is Stroke && it.tool == Tool.HIGHLIGHTER) keep.add(it)
             val each = hlCaches.entries.iterator()
             while (each.hasNext()) {
                 val (stroke, entry) = each.next()

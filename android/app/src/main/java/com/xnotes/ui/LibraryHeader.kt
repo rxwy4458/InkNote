@@ -32,7 +32,7 @@ import com.xnotes.ui.theme.toComposeColor
 internal fun LibraryTitle(title: String) {
     Text(
         title, color = LocalPalette.current.text.toComposeColor(), fontWeight = FontWeight.Bold,
-        fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 

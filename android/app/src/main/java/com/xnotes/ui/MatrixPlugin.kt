@@ -20,10 +20,9 @@ import org.json.JSONObject
 import java.util.zip.ZipInputStream
 
 private fun matrixPrefs(context: Context) = context.getSharedPreferences("matrix-v1", Context.MODE_PRIVATE)
-internal fun matrixDocument(context: Context, title: String): String {
+internal fun matrixDefaults(context: Context): com.xnotes.core.model.MatrixGrid {
     val preset = matrixPrefs(context).getString("preset", null)
-    return JSONObject().put("kind","matrix").put("title",title)
-        .put("preset", preset?.let { JSONObject(it) }).toString()
+    return com.xnotes.format.LegacyMatrix.preset(preset?.let { JSONObject(it) })
 }
 
 // Android reads the declarative part of the package. No downloaded JavaScript runs.

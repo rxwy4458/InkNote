@@ -329,7 +329,7 @@ object PdfExporter {
                     // Flow text counts as content too: a typed-only page must still annotate, and so
                     // must a margined one — its extra paper is written by growing the page's boxes —
                     // and one with room in it, whose PDF is laid in bands round it.
-                    if (page.items.isNotEmpty() || flow.bounds(page) != null || !ins.isZero || page.rooms.isNotEmpty()) {
+                    if (page.visibleItems.isNotEmpty() || flow.bounds(page) != null || !ins.isZero || page.rooms.isNotEmpty()) {
                         frames[index] = annotatePage(ctx, srcDoc.getPage(index), page, ins, s, paperColor, paintRuling, flow)
                     } else if (page.markups.isNotEmpty()) {
                         srcDoc.getPage(index).let { pd -> PdfMarkups.write(ctx, pd, page.markups, sourceFrame(pd, s)) }
@@ -547,7 +547,7 @@ object PdfExporter {
         if (paper != null) fillPaper(renderer, page, cover, paper)
         paintRuling(page, renderer) // page ruling sits behind the ink
         renderer.endMark()
-        PageLayers.paint(page.items.forExport(), {
+        PageLayers.paint(page.visibleItems.forExport(), {
             flow.paint(page, renderer, cover, tagged = ctx.tags != null)
             for (link in flow.links(page)) renderer.addFlowLink(link)
         }) { item ->
@@ -654,7 +654,7 @@ object PdfExporter {
                     MarkupPainter.paint(renderer, page.markups, doc.dpi / 72.0) // on bare paper, beneath the ruling
                 }
                 paintRuling(page, renderer) // ruling behind ink
-                PageLayers.paint(page.items.forExport(), { flow.paint(page, renderer, cover) }) { it.paint(renderer) }
+                PageLayers.paint(page.visibleItems.forExport(), { flow.paint(page, renderer, cover) }) { it.paint(renderer) }
                 pdf.finishPage(pdfPage)
                 PdfItemRaster.releaseInkGeometry(page.items)
                 onProgress(index + 1, total)

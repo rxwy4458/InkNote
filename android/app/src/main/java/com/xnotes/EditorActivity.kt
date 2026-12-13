@@ -1904,6 +1904,7 @@ private fun EditorPane(
                                 onShareAudio = { actions.onShareAudio(editor, it) },
                                 onShareImage = actions.onShareImage,
                             )
+                            com.xnotes.ui.MatrixRails(editor)
                             com.xnotes.ui.CropOverlay(editor)
                             com.xnotes.ui.ScreenshotMenu(editor, onShare = actions.onShareImage)
                             com.xnotes.ui.TextStyleBar(editor)

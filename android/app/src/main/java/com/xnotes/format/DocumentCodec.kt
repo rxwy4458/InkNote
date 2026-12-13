@@ -42,6 +42,9 @@ import com.xnotes.core.model.keepBorrowedTemplateSettings
 import com.xnotes.core.pal.FontFace
 import com.xnotes.core.pal.ImageCodec
 import com.xnotes.core.pal.TextMeasurer
+import com.xnotes.core.model.MatrixGrid
+import com.xnotes.core.model.MatrixTemplate
+import com.xnotes.core.model.MatrixLayer
 import com.xnotes.core.pdf.PdfPageGeometry
 import com.xnotes.core.stroke.Sample
 import com.xnotes.core.stroke.StrokeEngine
@@ -273,10 +276,15 @@ class DocumentCodec(
      * manifest walks the same pages and items and takes the names from this list positionally, so
      * there is one naming walk rather than two that could drift apart.
      */
+    private fun Page.assetItems() = sequence {
+        yieldAll(items)
+        matrix?.templates?.forEach { t -> t.layers.forEach { yieldAll(it.ink) } }
+    }
+
     internal fun imageAssets(doc: Document): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()
         for (page in doc.pages) {
-            for (item in page.items) {
+            for (item in page.assetItems()) {
                 if (item !is ImageItem) continue
                 // Readers match assets by manifest name (any extension); .svg keeps the bundle
                 // honest and older readers skip the item they can't decode.
@@ -294,7 +302,7 @@ class DocumentCodec(
     internal fun audioAssets(doc: Document): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()
         for (page in doc.pages) {
-            for (item in page.items) {
+            for (item in page.assetItems()) {
                 if (item !is AudioItem) continue
                 out.add("$AUDIO_ASSET%03d.%s".format(out.size, audioExt(item.audio.ext)) to item.audio.file)
             }
@@ -377,30 +385,53 @@ class DocumentCodec(
             j.endArray()
         }
         if (page.cover) j.name("cover").value(true)
-        j.name("items").beginArray()
-        // Ids only for what a connector on this page glues to; a page without connectors writes none.
-        val ids = GlueIds.of(page.items)
-        for (item in page.items) {
-            when (item) {
-                is Stroke -> writeStroke(j, item)
-                is ImageItem -> {
-                    // The name was decided by [imageAssets]' walk of these same items; taking it
-                    // from there keeps the entry and the manifest agreeing by construction.
-                    val name = assets.getOrNull(nextAsset[0]++)?.first ?: continue
-                    writeImage(j, item, name, ids[item])
+        fun ink(items: List<CanvasItem>) {
+            j.name("items").beginArray()
+            // Ids only for what a connector on this page glues to; a page without connectors writes none.
+            val ids = GlueIds.of(items)
+            for (item in items) {
+                when (item) {
+                    is Stroke -> writeStroke(j, item)
+                    is ImageItem -> {
+                        // The name was decided by [imageAssets]' walk of these same items; taking it
+                        // from there keeps the entry and the manifest agreeing by construction.
+                        val name = assets.getOrNull(nextAsset[0]++)?.first ?: continue
+                        writeImage(j, item, name, ids[item])
+                    }
+                    is AudioItem -> {
+                        val name = audio.getOrNull(nextAudio[0]++)?.first ?: continue
+                        writeAudio(j, item, name)
+                    }
+                    is TextItem -> writeText(j, item, ids[item])
+                    is ShapeItem -> writeShape(j, item, ids[item])
+                    is ConnectorItem -> writeConnector(j, item, ids)
+                    is TapeItem -> writeTape(j, item)
+                    else -> {} // unrecognized kind: not written
                 }
-                is AudioItem -> {
-                    val name = audio.getOrNull(nextAudio[0]++)?.first ?: continue
-                    writeAudio(j, item, name)
-                }
-                is TextItem -> writeText(j, item, ids[item])
-                is ShapeItem -> writeShape(j, item, ids[item])
-                is ConnectorItem -> writeConnector(j, item, ids)
-                is TapeItem -> writeTape(j, item)
-                else -> {} // unrecognized kind: not written
             }
+            j.endArray()
         }
-        j.endArray()
+        ink(page.items)
+        page.matrix?.let { grid ->
+            j.name("matrix_v1").beginArray()
+            grid.templates.forEachIndexed { i, t ->
+                j.beginObject()
+                j.name("title").value(t.title)
+                j.name("selected").value(grid.active == i)
+                j.name("layers").beginArray()
+                t.layers.forEachIndexed { k, l ->
+                    j.beginObject()
+                    j.name("title").value(l.title)
+                    j.name("pinned").value(l.pinned)
+                    j.name("selected").value(t.active == k)
+                    ink(l.ink)
+                    j.endObject()
+                }
+                j.endArray()
+                j.endObject()
+            }
+            j.endArray()
+        }
         writeStyle(j, page.style)
         writeMargins(j, page.margins)
         writeRooms(j, page.rooms)
@@ -978,6 +1009,7 @@ class DocumentCodec(
             }
             timing?.compactMs = (System.nanoTime() - compactStart) / 1_000_000L
         }
+        LegacyMatrix.upgrade(doc, textMeasurer)
         return doc
     }
 
@@ -1125,6 +1157,55 @@ class DocumentCodec(
         p.endArray()
     }
 
+    private fun parseMatrix(p: JsonPull, m: ParsedManifest): MatrixGrid {
+        val templates = mutableListOf<MatrixTemplate>()
+        var active = 0
+        p.beginArray()
+        while (p.hasNext()) {
+            var title = "模板"
+            var selected = 0
+            val layers = mutableListOf<MatrixLayer>()
+            p.beginObject()
+            while (p.hasNext()) {
+                when (p.nextName()) {
+                    "title" -> title = stringOrNull(p).orEmpty().take(40)
+                    "selected" -> if (boolOr(p, false)) active = templates.size
+                    "layers" -> {
+                        p.beginArray()
+                        while (p.hasNext()) {
+                            var name = "图层"
+                            var pinned = false
+                            // Images and audio are resolved after the manifest, using this same list.
+                            val parked = Page(1.0, 1.0)
+                            val pending = ArrayList<Pending>()
+                            val glue = GlueRead()
+                            p.beginObject()
+                            while (p.hasNext()) {
+                                when (p.nextName()) {
+                                    "title" -> name = stringOrNull(p).orEmpty().take(40)
+                                    "pinned" -> pinned = boolOr(p, false)
+                                    "selected" -> if (boolOr(p, false)) selected = layers.size
+                                    "items" -> parseItems(p, parked.items, pending, glue)
+                                    else -> p.skipValue()
+                                }
+                            }
+                            p.endObject()
+                            m.pageGlue.add(glue)
+                            if (pending.isNotEmpty()) m.pageImages.add(Triple(parked, pending, glue))
+                            layers.add(MatrixLayer(name, pinned, parked.items))
+                        }
+                        p.endArray()
+                    }
+                    else -> p.skipValue()
+                }
+            }
+            p.endObject()
+            templates.add(MatrixTemplate(title, layers, selected))
+        }
+        p.endArray()
+        return MatrixGrid(templates, active)
+    }
+
     private fun parsePages(p: JsonPull, m: ParsedManifest) {
         if (p.peek() != JsonPull.Token.BEGIN_ARRAY) return p.skipValue()
         val (fallbackW, fallbackH) = PageSize.A4.pixels(Orientation.PORTRAIT, m.dpi)
@@ -1139,6 +1220,7 @@ class DocumentCodec(
             var pdfPage: Int? = null
             var pdfTurn = 0
             var paper: ScrollPaper? = null
+            var matrix: MatrixGrid? = null
             var posts = emptyList<PagePost>()
             var cover = false
             var style = PageStyle()
@@ -1155,6 +1237,7 @@ class DocumentCodec(
                     "pdf_page" -> pdfPage = intOrNull(p)
                     "pdf_turn" -> pdfTurn = intOrNull(p) ?: 0
                     "scroll_paper" -> paper = parseScrollPaper(p)
+                    "matrix_v1" -> matrix = parseMatrix(p, m)
                     "discussion" -> posts = parseDiscussion(p)
                     "cover" -> cover = boolOr(p, false)
                     "style" -> style = parseStyle(p)
@@ -1180,6 +1263,7 @@ class DocumentCodec(
             // Only the first page can be the cover; a flag anywhere else is dropped.
             page.cover = cover && m.pages.isEmpty()
             if (!page.cover && pdfPage == null) page.scrollPaper = paper
+            page.matrix = matrix
             page.posts = posts
             m.pages.add(page)
             m.pageGlue.add(glue)

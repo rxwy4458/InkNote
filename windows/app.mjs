@@ -21,7 +21,7 @@ import * as Native from './native.mjs';
 import {templateCenter} from './template-center.mjs';
 import {preset,instantiate,fromPage,applyStyle,restoreStyle,sortThreads} from './template-kit.mjs';
 import {extendPlane} from './infinite.mjs';
-export const APP_VERSION='1.1.0';
+export const APP_VERSION='1.1.1';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),view=$('#view'),modal=$('#modal'),modalForm=$('#modal-form');

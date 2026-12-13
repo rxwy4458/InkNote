@@ -171,22 +171,49 @@ class StudySmoke : Instrumentation() {
             check(ui { ed.state.document.studyData.orEmpty().contains("scale follows") })
             val matrixPath = requireNotNull(ed.createStudyFile(root, ed.browseRootDocId(root), "Smoke-matrix", "matrix"))
             ui { ed.tabs.open(matrixPath) }
-            waitFor("Missing matrix editor") { web(activity.window.decorView)?.url?.endsWith("/matrix.html") == true }
-            val matrix = ui { requireNotNull(web(activity.window.decorView)) }
-            val write = js(matrix, """
-                document.getElementById('newL').click();
-                document.getElementById('lock').click();
-                document.getElementById('fork').click();
-                document.getElementById('newL').click();
-                return document.querySelectorAll('#layers button').length===3 &&
-                       document.querySelectorAll('#templates button').length===2;
-            """)
+            waitFor("Missing native matrix editor") {
+                ed.noteOpen && ed.view.isShown && ed.view.width > 0 && ed.state.document.pages.first().matrix != null
+            }
+            ui {
+                val page = ed.state.document.pages.first()
+                check(ed.studyDocument == null)
+                ed.fitWidth()
+                ed.selectTool(Tool.PEN)
+                ed.controller.fingerDraws = true
+                val width = ed.view.width.toDouble()
+                val height = ed.view.height.toDouble()
+                val y = minOf(height*.32, width*.45)
+                motion(ed, 0, Pt(.2*width, y))
+                motion(ed, 2, Pt(.46*width, y+70))
+                motion(ed, 1, Pt(.62*width, y+50))
+                check(page.items.isNotEmpty()) { "Native ink missing" }
+                ed.matrixEdit(page) { it.pin() }
+                ed.matrixEdit(page) { it.addLayer() }
+                check(page.items.isEmpty() && page.visibleItems.isNotEmpty())
+                ed.selectTool(Tool.HIGHLIGHTER)
+                motion(ed, 0, Pt(.2*width,y+50))
+                motion(ed, 2, Pt(.42*width,y+50))
+                motion(ed, 1, Pt(.58*width,y+50))
+                check(page.items.isNotEmpty()) { "Native highlighter missing" }
+                ed.forkMatrix(page)
+                check(page.matrix!!.templates.size == 2 && page.items.isEmpty())
+                ed.undo()
+                check(page.matrix!!.templates.size == 1 && page.items.isNotEmpty())
+                ed.redo()
+                ed.matrixEdit(page) { it.addLayer() }
+                ed.selectTool(Tool.PEN)
+                check(page.matrix!!.template.layers.size == 3)
+            }
             capture("matrix")
-            check(write == "true") { "Matrix: " + write }
-            check(ui { ed.state.document.studyData.orEmpty().contains("templates") })
-            ui { matrix.reload() }
-            Thread.sleep(2400)
-            check(js(matrix, "return document.querySelectorAll('#layers button').length") == "3")
+            val old = com.xnotes.core.model.Document.blank(1)
+            old.studyData = """{"kind":"matrix","page":{"annotations":[{"color":"#142bfb","points":[[3,8],[19,26]]}],"ext":{"matrix":{"active":"t","live":"b","templates":[{"id":"t","title":"Test","active":"b","layers":[{"id":"a","title":"Base","locked":true,"strokes":[{"text":"Old","color":"#111111","x":1,"y":25}]},{"id":"b","title":"New","strokes":[]}]}]}}}}"""
+            ui {
+                com.xnotes.format.LegacyMatrix.upgrade(old, com.xnotes.platform.AndroidTextMeasurer())
+                check(old.studyData == null && old.pages[0].visibleItems.size == 2)
+                ed.goHome()
+            }
+            Thread.sleep(1600)
+            capture("library")
             output.putString("study", "STUDY_SMOKE_OK")
             finish(Activity.RESULT_OK, output)
         } catch (e: Throwable) {

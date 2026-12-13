@@ -533,7 +533,8 @@ class CanvasView @JvmOverloads constructor(
                     r.clipRect(pr)
                     r.translate(pr.left, pr.top)
                     st.applyPageTransform(r, page)
-                    for ((k, item) in page.items.withIndex()) {
+                    val visible = page.visibleItems
+                    for ((k, item) in visible.withIndex()) {
                         if (item is Stroke && item.isHighlighterInk() && !st.isLiftedItem(item) &&
                             item.bounds().intersects(visLocal)
                         ) {
@@ -542,7 +543,7 @@ class CanvasView @JvmOverloads constructor(
                             val hc = st.highlighterCacheFor(item, page)
                             val faint = if (st.fade?.fades(item) == true) com.xnotes.core.audio.InkFade.ALPHA else 1.0
                             // Composited over the finished page, so tape laid over it has to be cut out by hand.
-                            val covers = coveringTapes(st, page.items, k, item.bounds())
+                            val covers = coveringTapes(st, visible, k, item.bounds())
                             r.withSave {
                                 if (covers != null) r.clipOutPolygons(covers)
                                 r.drawRasterBlended(hc.surface, hc.cover, item.renderColor.a / 255.0 * faint, item.blendMode)
@@ -680,7 +681,7 @@ class CanvasView @JvmOverloads constructor(
             r.clipRect(pr)
             r.translate(pr.left, pr.top)
             st.applyPageTransform(r, page)
-            for (item in page.items) {
+            for (item in page.visibleItems) {
                 if (item !is Stroke || !item.isHighlighterInk() || st.isLiftedItem(item)) continue
                 val hc = st.highlighterCacheFor(item, page)
                 val faint = if (st.fade?.fades(item) == true) com.xnotes.core.audio.InkFade.ALPHA else 1.0

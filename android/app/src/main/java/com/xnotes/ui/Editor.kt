@@ -44,6 +44,7 @@ import com.xnotes.core.history.RestyleItems
 import com.xnotes.core.model.Bookmark
 import com.xnotes.core.model.CanvasItem
 import com.xnotes.core.model.Document
+import com.xnotes.core.model.MatrixGrid
 import com.xnotes.core.model.DrawStyle
 import com.xnotes.core.model.ImageData
 import com.xnotes.core.model.ImageItem
@@ -4063,7 +4064,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun itemsSnapshot(page: Page): List<CanvasItem> {
         repeat(8) {
             try {
-                return ArrayList(page.items)
+                return ArrayList(page.visibleItems)
             } catch (_: java.util.ConcurrentModificationException) {
                 // a main-thread edit landed mid-copy; retry
             }
@@ -5318,7 +5319,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (kind == "matrix") {
             val note = Document.blank()
             note.created = System.currentTimeMillis()
-            note.studyData = matrixDocument(appContext, DocumentKind.stripSuffix(rawName))
+            note.pages.first().matrix = matrixDefaults(appContext)
             val name = uniqueDocumentName(treeUri, parentDocId, rawName, DocumentKind.NOTE)
             return createNoteFile(treeUri, parentDocId, name) { codec.write(note, it) }
         }
@@ -5349,6 +5350,32 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             @Suppress("UNUSED_VARIABLE") val revision = contentVersion
             return if (noteOpen && !canvasOpen) state.document.takeIf { it.studyData != null } else null
         }
+
+    private class MatrixEdit(val page: Page, val before: MatrixGrid, val after: MatrixGrid, val gesture: Any?) : Command {
+        override fun undo() = before.applyTo(page)
+        override fun redo() = after.applyTo(page)
+    }
+
+    fun matrixEdit(page: Page, gesture: Any? = null, op: (MatrixGrid) -> MatrixGrid) {
+        if (page !in state.document.pages || page.matrix == null) return
+        flowText.flushBurst()
+        if (controller.isEditingText) controller.commitTextEdit()
+        controller.clearSelection()
+        val before = page.matrix!!.snapshot(page)
+        val after = op(before)
+        if (before == after) return
+        val start = if (gesture == null) before else
+            (history.takeLastWhile { it is MatrixEdit && it.page === page && it.gesture === gesture }.firstOrNull() as? MatrixEdit)?.before ?: before
+        val edit = MatrixEdit(page, start, after, gesture)
+        edit.redo()
+        if (start != after) history.push(edit)
+        state.invalidatePage(page)
+        state.document.dirty = true
+        refreshContent()
+        view.requestRender()
+    }
+
+    fun forkMatrix(page: Page) = matrixEdit(page) { it.fork(textMeasurer) }
 
     fun studyChanged(owner: Document) {
         if (state.document !== owner || !noteOpen || canvasOpen) return
@@ -8372,6 +8399,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val (w, h) = state.document.blankPageSize(ref)
         val at = index.coerceIn(0, pages.size)
         val page = Page(w, h)
+        if (ref?.matrix != null) page.matrix = matrixDefaults(appContext)
         ref?.scrollPaper?.let {
             page.scrollPaper = it.copy(started = System.currentTimeMillis())
             page.height = w * 2.828

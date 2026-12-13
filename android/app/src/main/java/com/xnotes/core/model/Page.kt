@@ -34,7 +34,20 @@ class Page(
     @Volatile var scrollPaper: ScrollPaper? = null
     @Volatile var posts: List<PagePost> = emptyList()
 
+    @Volatile var matrix: MatrixGrid? = null
+
+    /** Pinned layers are paint-only underlays, invisible to hit testing and erasers. */
+    val visibleItems: List<CanvasItem> get() {
+        val t = matrix?.template ?: return items
+        if (t.layers.none { it.pinned && it.ink.isNotEmpty() }) return items
+        return buildList {
+            t.layers.forEach { if (it.pinned) addAll(it.ink) }
+            addAll(items)
+        }
+    }
+
     fun copyStudyDataFrom(source: Page) {
+        matrix = source.matrix
         scrollPaper = source.scrollPaper
         posts = source.posts
     }

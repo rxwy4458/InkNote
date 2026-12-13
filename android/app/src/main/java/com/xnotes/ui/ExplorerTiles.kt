@@ -411,7 +411,7 @@ internal fun OpenMark(b: ExplorerBody, e: BrowseEntry, gap: Dp = 7.dp) {
 internal fun GoodnotesNewTile(b: ExplorerBody, actions: NewTileActions) {
     val palette = LocalPalette.current
     val accent = palette.accent.toComposeColor()
-    val cardShape = RoundedCornerShape(7.dp)
+    val cardShape = RoundedCornerShape(10.dp)
     val ratio = if (b.view.thumb == ThumbShape.PAGE) A4_RATIO else 1f
     var menuOpen by remember { mutableStateOf(false) }
     Box {
@@ -431,7 +431,7 @@ internal fun GoodnotesNewTile(b: ExplorerBody, actions: NewTileActions) {
                 Canvas(Modifier.fillMaxSize()) {
                     val strokeW = 1.5.dp.toPx()
                     val inset = strokeW / 2f + 1.dp.toPx()
-                    val r = 6.dp.toPx()
+                    val r = 9.dp.toPx()
                     drawRoundRect(
                         color = accent.copy(alpha = if (palette.isDark) 0.65f else 0.58f),
                         topLeft = Offset(inset, inset),
@@ -476,7 +476,9 @@ internal fun GoodnotesNewTile(b: ExplorerBody, actions: NewTileActions) {
                 )
             }
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = if (palette.isDark) Color(0xFF213247) else Color.White) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.new_note_menu), fontSize = 15.sp) },
                 leadingIcon = { Icon(XnotesIcons.edit, null, tint = accent, modifier = Modifier.size(20.dp)) },
@@ -497,7 +499,7 @@ internal fun GoodnotesNewTile(b: ExplorerBody, actions: NewTileActions) {
             )
             DropdownMenuItem(
                 text = { Text("二维模板画布", fontSize = 15.sp) },
-                leadingIcon = { Icon(XnotesIcons.canvas, null, tint = accent, modifier = Modifier.size(20.dp)) },
+                leadingIcon = { Icon(XnotesIcons.layers, null, tint = accent, modifier = Modifier.size(20.dp)) },
                 onClick = { menuOpen = false; actions.onMatrix() },
                 modifier = Modifier.height(48.dp),
             )
@@ -675,7 +677,20 @@ internal fun GridFileTile(b: ExplorerBody, e: BrowseEntry) {
                 ),
         ) {
             EntryThumb(b.editor, e, b.view.thumb, Modifier.fillMaxSize())
-            if (kind == EntryKind.NOTE) GoodnotesBookSpineOverlay(Modifier.fillMaxSize())
+            if (kind == EntryKind.NOTE) {
+                GoodnotesBookSpineOverlay(Modifier.fillMaxSize())
+                // Keep the page preview visible above a bookplate, like the desktop grid.
+                val covers = listOf(Color(0xFF426793),Color(0xFF458474),Color(0xFF94506B),Color(0xFF98642E))
+                val cover = code ?: covers[(e.name.hashCode() and 0x7fffffff) % covers.size]
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(
+                    Brush.horizontalGradient(listOf(cover,cover.copy(alpha=.93f))))
+                    .padding(horizontal=10.dp,vertical=9.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Icon(XnotesIcons.bookOpen, null, Modifier.size(15.dp), Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text(b.label(e), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines=1, overflow=TextOverflow.Ellipsis)
+                }
+            }
             if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
             ThumbBadges(b, e)
             if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(8.dp))

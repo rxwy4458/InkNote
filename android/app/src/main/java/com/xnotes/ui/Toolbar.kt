@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -427,7 +428,7 @@ internal fun GoodnotesToolButtonIcon(
     val palette = LocalPalette.current
     val bar = LocalBar.current
     val accent = palette.accent.toComposeColor()
-    val pillFill = accent.copy(alpha = if (palette.isDark) 0.21f else 0.09f)
+    val pillFill = if (palette.isDark) Color(0xFF304F72) else Color(0xFFDFECFD)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(

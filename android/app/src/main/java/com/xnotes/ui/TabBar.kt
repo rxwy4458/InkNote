@@ -164,7 +164,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     val measurer = rememberTextMeasurer()
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
-    val panel = if (palette.isDark) Color(0xFF12233B) else Color(0xFF18528E)
+    val panel = if (palette.isDark) Color(0xFF122238) else Color(0xFF174F88)
 
     BoxWithConstraints(Modifier.fillMaxWidth().height(STRIP_H).background(panel)) {
         val wide = maxWidth >= 820.dp
@@ -228,9 +228,9 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 val frame = StripFrame(strip, units, widths, placed, closable, scroll, width, overflow)
                 val frameNow = rememberUpdatedState(frame)
 
-                val selBg = if (palette.isDark) palette.surface.toComposeColor() else palette.panel.toComposeColor()
+                val selBg = if (palette.isDark) Color(0xFF263B54) else Color.White
                 val selDim = selBg.copy(alpha = 0.80f)
-                val tabShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)
+                val tabShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
                 val curPair = if (strip.split) placed.units.firstOrNull { it.ids.size == 2 && it.ids[0] == strip.a && it.ids[1] == strip.b } else null
                 val anyShown = placed.tabs.firstOrNull { it.id in shown }
 
@@ -444,9 +444,9 @@ private fun StripTab(
 ) {
     val palette = LocalPalette.current
     val fg = if (lit) palette.text.toComposeColor() else Color.White.copy(alpha = 0.90f)
-    val iconTint = if (current) palette.accent.toComposeColor() else fg
+    val iconTint = if (current) (if (palette.isDark) Color(0xFF94C7FF) else Color(0xFF1266C3)) else fg
     BoxWithConstraints(modifier.padding(top = 3.dp).semantics { contentDescription = description }) {
-        val showIcon = maxWidth >= 112.dp
+        val showIcon = maxWidth >= 90.dp
         val showChevron = current && maxWidth >= 142.dp
         // The ✕ sits at the tab's end, outside the row, so the title never shares its room with a spacer.
         Row(
