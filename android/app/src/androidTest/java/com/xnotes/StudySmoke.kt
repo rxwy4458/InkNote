@@ -82,6 +82,33 @@ class StudySmoke : Instrumentation() {
             Thread.sleep(3000)
             val ed = ui { field.get(activity) as Editor }
             val root = ui { requireNotNull(ed.browseRoot) }
+            ui {
+                val body = android.widget.TextView(activity)
+                body.setTextIsSelectable(true)
+                body.text = "First line of the book.\nSecond line of the book."
+                body.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+                body.layout(0, 0, 600, 400)
+                val layer = BookInk(body)
+                layer.open("smoke")
+                layer.page(0)
+                fun pointer(type: Int, action: Int, x: Float): Boolean {
+                    val event = MotionEvent.obtain(1L, 2L, action, 1,
+                        arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = type }),
+                        arrayOf(MotionEvent.PointerCoords().apply { this.x = x; y = 17f; pressure = .8f }), 0, 0,
+                        1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0)
+                    return try { layer.onTouchEvent(event) } finally { event.recycle() }
+                }
+                check(!pointer(MotionEvent.TOOL_TYPE_FINGER, 0, 10f))
+                check(pointer(MotionEvent.TOOL_TYPE_STYLUS, 0, 10f))
+                check(pointer(MotionEvent.TOOL_TYPE_STYLUS, 1, 95f))
+                val again = BookInk(body)
+                again.open("smoke")
+                again.page(100)
+                check(!again.undo())
+                again.page(0)
+                check(again.undo())
+            }
             fun open(kind: String) {
                 val module = if (kind == "board") FreeModule else PostModule
                 val raw = Preset("Smoke-" + kind, module, module.defaults).encode()

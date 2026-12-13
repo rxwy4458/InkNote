@@ -15,6 +15,7 @@ import org.w3c.dom.Element
 class BookReader : Activity() {
     private val prefs by lazy { getSharedPreferences("reader",0) }
     private val body by lazy { TextView(this) }
+    private val ink by lazy { BookInk(body) }
     private val counter by lazy { TextView(this) }
     private var size = 19
     private var key = ""
@@ -39,7 +40,7 @@ class BookReader : Activity() {
         fun row()=LinearLayout(this).apply { gravity=Gravity.CENTER; root.addView(this,-1,-2) }
         fun LinearLayout.action(label:String, f:()->Unit){
             addView(Button(this@BookReader).apply {
-                text=label;setTextColor(0xff145aab.toInt());setBackgroundColor(0xffeef4fb.toInt())
+                setPadding(0,0,0,0);text=label;setTextColor(0xff145aab.toInt());setBackgroundColor(0xffeef4fb.toInt())
                 setOnClickListener { f() }
             },LinearLayout.LayoutParams(0,-2,1f))
         }
@@ -53,11 +54,25 @@ class BookReader : Activity() {
         body.includeFontPadding=false;body.breakStrategy=Layout.BREAK_STRATEGY_SIMPLE
         body.text="打开 EPUB、TXT、MOBI 或 AZW 系列电子书"
         val m=(18*resources.displayMetrics.density).toInt()
-        root.addView(body,LinearLayout.LayoutParams(-1,0,1f).apply { setMargins(m,m,m,m) })
+        val frame = FrameLayout(this)
+        frame.addView(body,-1,-1)
+        frame.addView(ink,-1,-1)
+        body.setOnScrollChangeListener { _,_,_,_,_ -> ink.invalidate() }
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f).apply { setMargins(m,m,m,m) })
         row().apply {
             action("上一页"){ show(index-1) }
             counter.gravity=Gravity.CENTER;addView(counter,LinearLayout.LayoutParams(0,-2,1f))
             action("下一页"){ show(index+1) }
+            val draw = Button(this@BookReader).apply {
+                text="手写";setPadding(0,0,0,0);setTextColor(0xff145aab.toInt());setBackgroundColor(0xffeef4fb.toInt())
+                setOnClickListener {
+                    ink.finger = !ink.finger
+                    text = if (ink.finger) "完成" else "手写"
+                    setBackgroundColor(if (ink.finger) 0xffc3dfff.toInt() else 0xffeef4fb.toInt())
+                }
+            }
+            addView(draw, LinearLayout.LayoutParams(0,-2,1f))
+            action("撤销"){ ink.undo() }
         }
         setContentView(root)
         body.addOnLayoutChangeListener { _,l,t,r,b,ol,ot,oright,ob -> if(r-l!=oright-ol||b-t!=ob-ot)paginate() }
@@ -70,8 +85,9 @@ class BookReader : Activity() {
             runCatching { contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) };load(uri)
         }
     }
+    private var loading=0
     private fun load(uri:Uri){
-        val token=++generation
+        val token=++loading
         counter.text="读取中"
         Thread {
             val result=runCatching {
@@ -85,8 +101,9 @@ class BookReader : Activity() {
                 } finally { f.delete() }
             }
             runOnUiThread {
-                if(token==generation&&!isDestroyed)result.fold({
+                if(token==loading&&!isDestroyed)result.fold({
                     breaks=listOf(0);index=0;source=it;key=uri.toString();offset=prefs.getInt(key,0);prefs.edit().putString("last",key).apply()
+                    ink.open(key)
                     body.post { paginate() }
                 },{
                     counter.text="打开失败"
@@ -125,6 +142,7 @@ class BookReader : Activity() {
     private fun show(i:Int){
         if(i !in breaks.indices||source.isEmpty())return
         index=i;offset=breaks[i];body.text=source.substring(offset,breaks.getOrNull(i+1)?:source.length)
+        ink.page(offset)
         counter.text="${i+1} / ${breaks.size}";prefs.edit().putInt(key,offset).apply()
     }
 }

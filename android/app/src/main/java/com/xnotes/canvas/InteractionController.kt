@@ -896,6 +896,9 @@ class InteractionController(
             readOnly -> Tool.PAN
             toolType == MotionEvent.TOOL_TYPE_ERASER -> Tool.ERASER
             buttonTool != null -> buttonTool
+            drawingIsStylus && tool == Tool.PAN && state.pageIndexAtContent(content)?.let {
+                state.document.pages[it].pdfPage != null
+            } == true -> Tool.PEN
             // While something is selected, the stylus grabs that selection (resize on a handle,
             // move on the body) instead of inking through it, matching the finger. Off the
             // selection a pen or tape draws and dismisses it (see beginDraw); the Shape tool only dismisses.
@@ -3853,7 +3856,7 @@ class InteractionController(
         // An item on top wins; a free pointer on the bare PDF selects its text. Read-only, nothing
         // can be picked up, so the text under ink is selected too.
         val text = pdfText
-        if (free && text != null && (hit == null || readOnly) && pageIndex != null && state.document.pages[pageIndex].pdfPage != null) {
+        if ((free || (isFinger && tool.isStroke)) && text != null && (hit == null || readOnly) && pageIndex != null && state.document.pages[pageIndex].pdfPage != null) {
             longPressTextPage = pageIndex
             text.prefetch(pageIndex)
         }
@@ -3904,6 +3907,8 @@ class InteractionController(
             setSelection(listOf(candidate))
             beginMove(state.viewportToContent(longPressStart))
         } else if (textPage >= 0 && pdfText != null) {
+            cancelDwell()
+            dwellEligible = false
             // Select the word under the press, which may drag on to extend it; no text there means
             // empty space, so the paste menu as before.
             mode = PointerMode.PDF_TEXT
