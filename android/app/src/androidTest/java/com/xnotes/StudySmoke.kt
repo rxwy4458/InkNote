@@ -82,11 +82,12 @@ class StudySmoke : Instrumentation() {
             Thread.sleep(3000)
             val ed = ui { field.get(activity) as Editor }
             val root = ui { requireNotNull(ed.browseRoot) }
-            fun open(kind: String) {
+            fun open(kind: String): String {
                 val module = if (kind == "board") FreeModule else PostModule
                 val raw = Preset("Smoke-" + kind, module, module.defaults).encode()
                 val path = requireNotNull(ed.createFromPreset(root, ed.browseRootDocId(root), "Smoke-" + kind, Preset.decode(raw)))
                 ui { ed.tabs.open(path) }
+                return path
             }
             open("board")
             waitFor("Missing native board") { ed.noteOpen && ed.view.isShown && ed.view.width > 0 &&
@@ -147,7 +148,7 @@ class StudySmoke : Instrumentation() {
                 ed.state.clampScroll()
                 check(ed.state.scrollX == ed.state.minScrollX() && ed.state.scrollY == ed.state.minScrollY())
             }
-            open("discussion")
+            val threadPath = open("discussion")
             waitFor("Missing discussion WebView") { web(activity.window.decorView) != null }
             val browser = ui { requireNotNull(web(activity.window.decorView)) }
             Thread.sleep(2400)
@@ -205,6 +206,21 @@ class StudySmoke : Instrumentation() {
                 check(page.matrix!!.template.layers.size == 3)
             }
             capture("matrix")
+            repeat(3) { i ->
+                android.util.Log.i("StudySmoke","Reopen discussion $i")
+                ui { ed.tabs.open(threadPath) }
+                waitFor("Discussion renderer did not return") { web(activity.window.decorView) != null }
+                val again = ui { requireNotNull(web(activity.window.decorView)) }
+                Thread.sleep(1800)
+                check(js(again, "return document.body.innerText.includes('Rotate with two fingers.') && document.body.innerText.includes('How does the ruler work?')") == "true")
+                check(ui { ed.state.document.studyData.orEmpty().contains("scale follows") })
+                capture("reopened")
+                android.util.Log.i("StudySmoke","Leave discussion $i")
+                ui { ed.tabs.open(matrixPath) }
+                waitFor("Matrix did not return") { ed.view.isShown && ed.state.document.pages.firstOrNull()?.matrix != null }
+                Thread.sleep(600)
+                check(ui { ed.state.document.pages.first().matrix!!.template.layers.size == 3 })
+            }
             val old = com.xnotes.core.model.Document.blank(1)
             old.studyData = """{"kind":"matrix","page":{"annotations":[{"color":"#142bfb","points":[[3,8],[19,26]]}],"ext":{"matrix":{"active":"t","live":"b","templates":[{"id":"t","title":"Test","active":"b","layers":[{"id":"a","title":"Base","locked":true,"strokes":[{"text":"Old","color":"#111111","x":1,"y":25}]},{"id":"b","title":"New","strokes":[]}]}]}}}}"""
             ui {

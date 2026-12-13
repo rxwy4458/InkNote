@@ -2,10 +2,10 @@
 set -euo pipefail
 mkdir -p smoke
 collect() {
-    adb logcat -d -s AndroidRuntime:E StudySmoke:E chromium:E >smoke/errors.log || true
+    adb logcat -d -s AndroidRuntime:E StudySmoke:I chromium:E >smoke/errors.log || true
     cat smoke/errors.log | tail -70
     adb exec-out screencap -p >smoke/screen.png || true
-    for name in board discussion matrix library; do
+    for name in board discussion matrix library reopened; do
         adb exec-out run-as com.goodnotesx.app.debug cat "files/$name.png" >"smoke/$name.png" || true
     done
 }
