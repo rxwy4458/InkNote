@@ -2,7 +2,7 @@
 // sync folder, on a USB stick, anywhere. The page mirrors the library into it as plain files: one sub-folder per sidebar
 // folder, notes as .inknote files, imported PDFs and e-books as the original file plus "<file>.inknote" with the
 // annotations. Files the user copies in are scanned and imported.
-// The page never names an arbitrary path: it passes "name" or "folder/name" (one level), and only those inside the
+// The page never names an arbitrary path: it passes validated library-relative names, and only those inside the
 // folder the user chose in the system dialog can be read, written or removed.
 const {app,dialog,shell,BrowserWindow}=require('electron');
 const fs=require('node:fs/promises');

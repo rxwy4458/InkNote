@@ -2,7 +2,7 @@
   "name": "inknote",
   "productName": "InkNote",
   "version": "1.1.0",
-  "description": "墨页：PDF、时间画布、电子书与一页一帖的楼中楼笔记",
+  "description": "InkNote · 笔记本、自由笔记、二维模板画布与讨论帖",
   "main": "desktop/main.cjs",
   "author": "InkNote",
   "license": "MIT",

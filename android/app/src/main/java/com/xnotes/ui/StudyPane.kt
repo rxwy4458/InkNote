@@ -202,12 +202,13 @@ internal fun studyThumbnail(json: String, side: Int): Bitmap {
     canvas.drawColor(0xffffffff.toInt())
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val data = runCatching { org.json.JSONObject(json) }.getOrNull()
+    val matrix = data?.optString("kind") == "matrix"
     val board = data?.optString("kind") == "board"
     paint.color = 0xff224f81.toInt()
     canvas.drawRect(0f, 0f, 300f, 50f, paint)
     paint.color = 0xffffffff.toInt()
     paint.textSize = 19f
-    canvas.drawText(if (board) "自由笔记" else "讨论帖", 18f, 33f, paint)
+    canvas.drawText(if (matrix) "二维模板画布" else if (board) "自由笔记" else "讨论帖", 18f, 33f, paint)
     paint.color = 0xff152e49.toInt()
     paint.textSize = 23f
     canvas.drawText(data?.optString("title").orEmpty().take(12), 18f, 89f, paint)
@@ -216,6 +217,22 @@ internal fun studyThumbnail(json: String, side: Int): Bitmap {
         for (y in 114..294 step 22) canvas.drawLine(0f, y.toFloat(), 300f, y.toFloat(), paint)
         paint.color = 0xffe87373.toInt()
         canvas.drawLine(15f, 50f, 15f, 300f, paint)
+    }
+    if (matrix) {
+        val model = data?.optJSONObject("page")?.optJSONObject("ext")?.optJSONObject("matrix")
+        val templates = model?.optJSONArray("templates")
+        paint.textSize = 16f
+        for (i in 0 until minOf(5, templates?.length() ?: 0)) {
+            val template = templates?.optJSONObject(i) ?: continue
+            val active = template.optString("id") == model?.optString("active")
+            val y = 126f + 36f * i
+            paint.color = if (active) 0xffd7eaff.toInt() else 0xfff1f5fb.toInt()
+            canvas.drawRoundRect(14f, y - 22, 286f, y + 8, 7f, 7f, paint)
+            paint.color = 0xff154678.toInt()
+            canvas.drawText(template.optString("title").take(10), 24f, y, paint)
+            canvas.drawText((template.optJSONArray("layers")?.length() ?: 0).toString() + " 层", 230f, y, paint)
+        }
+        return bitmap
     }
     val rows = if (board) data?.optJSONArray("blocks")
         else data?.optJSONArray("pages")?.optJSONObject(0)?.optJSONArray("comments")

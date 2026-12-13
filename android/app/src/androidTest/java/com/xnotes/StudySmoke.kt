@@ -169,6 +169,24 @@ class StudySmoke : Instrumentation() {
             capture("discussion")
             check(status == "true") { "Thread interaction: " + status }
             check(ui { ed.state.document.studyData.orEmpty().contains("scale follows") })
+            val matrixPath = requireNotNull(ed.createStudyFile(root, ed.browseRootDocId(root), "Smoke-matrix", "matrix"))
+            ui { ed.tabs.open(matrixPath) }
+            waitFor("Missing matrix editor") { web(activity.window.decorView)?.url?.endsWith("/matrix.html") == true }
+            val matrix = ui { requireNotNull(web(activity.window.decorView)) }
+            val write = js(matrix, """
+                document.getElementById('newL').click();
+                document.getElementById('lock').click();
+                document.getElementById('fork').click();
+                document.getElementById('newL').click();
+                return document.querySelectorAll('#layers button').length===3 &&
+                       document.querySelectorAll('#templates button').length===2;
+            """)
+            capture("matrix")
+            check(write == "true") { "Matrix: " + write }
+            check(ui { ed.state.document.studyData.orEmpty().contains("templates") })
+            ui { matrix.reload() }
+            Thread.sleep(2400)
+            check(js(matrix, "return document.querySelectorAll('#layers button').length") == "3")
             output.putString("study", "STUDY_SMOKE_OK")
             finish(Activity.RESULT_OK, output)
         } catch (e: Throwable) {

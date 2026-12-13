@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdtemp,mkdir,writeFile,rm,readFile} from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+
+test('sync nested directories, never remove non-empty folders or accept parent paths',async t=>{
+ const tmp=await mkdtemp(path.join(os.tmpdir(),'ink-test-'));
+ t.after(()=>rm(tmp,{recursive:true,force:true}));
+ const folder=path.join(tmp,'books');
+ await mkdir(folder);
+ await writeFile(path.join(tmp,'exchange-folder.json'),JSON.stringify({folder}));
+ const require=createRequire(import.meta.url);
+ const methods=new Map();
+ const source=await readFile(new URL('../desktop/exchange.cjs',import.meta.url),'utf8');
+ const mod={exports:{}};
+ Function('require','module',source)(id=>id==='electron'?{app:{getPath:()=>tmp}}:require(id),mod);
+ mod.exports.register({handle:(key,fn)=>methods.set(key,fn)},()=>true);
+ const call=async(key,args)=>(await methods.get('exchange:'+key)({},args)).value;
+ const sub='课程/代数/习题';
+ assert.equal(await call('mkdir',{folder:sub}),true);
+ await writeFile(path.join(folder,sub,'A.inknote'),'note');
+ assert.equal((await call('scan')).files[0].folder,sub);
+ assert.equal(await call('prune',{folder:sub}),false);
+ await call('rename',{from:sub+'/A.inknote',to:'复习/周一/A.inknote'});
+ assert.equal(await call('prune',{folder:sub}),true);
+ assert.equal(await readFile(path.join(folder,'复习/周一/A.inknote'),'utf8'),'note');
+ for(const bad of ['a/../../x','../secret','a//b','foo/con','c:/path'])assert.throws(()=>mod.exports.checkName(bad,{dir:true}));
+});

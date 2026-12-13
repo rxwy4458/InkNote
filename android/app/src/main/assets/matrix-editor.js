@@ -23,7 +23,7 @@ function tip(msg){
 function paint(a){
  c.strokeStyle=c.fillStyle=a.color;c.lineWidth=2.6;c.lineCap=c.lineJoin='round';
  if(a.text){
-  c.font='18px sans-serif';a.text.split('\n').forEach((line,i)=>c.fillText(line,a.x,a.y+23*i));
+  c.font='24px sans-serif';a.text.split('\n').forEach((line,i)=>c.fillText(line,a.x,a.y+30*i));
  }else{
   c.beginPath();a.points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));
   if(a.points.length===1)c.lineTo(a.points[0][0]+.1,a.points[0][1]);c.stroke();
@@ -121,7 +121,7 @@ function xy(e){
  const r=ink.getBoundingClientRect();return [(e.clientX-r.left)*595/r.width,(e.clientY-r.top)*842/r.height];
 }
 function hit(a,x,y){
- if(a.text)return Math.abs(a.x-x)<Math.max(22,a.text.length*10)&&y>=a.y-24&&y<a.y+23*a.text.split('\n').length;
+ if(a.text)return Math.abs(a.x-x)<Math.max(22,a.text.length*10)&&y>=a.y-24&&y<a.y+30*a.text.split('\n').length;
  return a.points.some(([px,py])=>Math.hypot(px-x,py-y)<14);
 }
 let pointer;

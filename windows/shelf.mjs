@@ -73,7 +73,7 @@ export function library({state:s,items,matches,nav,inView,title,typeInfo,relativ
 export function createMenu(anchor,extras,select){
  const menu=document.createElement('div');
  menu.className='gx-popover';menu.popover='auto';menu.setAttribute('role','menu');
- const choices=[['a4','edit','新建笔记本'],['quick','file','快速笔记'],['free','draw','自由笔记画布'],['discussion','post','新建讨论帖'],['infinite','grid','新建画布'],['import','upload','导入 PDF 或其他文件'],['new-folder','folder','新建文件夹'],...extras];
+ const choices=[['a4','edit','新建笔记本'],['quick','file','快速笔记'],['free','draw','自由笔记画布'],['discussion','post','新建讨论帖'],['infinite','grid','新建画布'],...extras,['import','upload','导入 PDF 或其他文件'],['new-folder','folder','新建文件夹']];
  choices.forEach(([id,ic,title])=>{
    const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');
    b.dataset.create=id;b.innerHTML=glyph(ic)+E(title);

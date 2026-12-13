@@ -68,13 +68,13 @@ function viewTitle(view){return Object.fromEntries(NAV_MAIN.map(([v,,l])=>[v,l])
 // Plugin icons: a Material Symbols name from the app's set, or an .svg file inside the plugin folder.
 function pIcon(name,pluginId,cls=''){if(typeof name==='string'&&/\.svg$/i.test(name)){const pl=P.plugin(pluginId);if(pl)return `<span class="icon icon-svg ${cls}" aria-hidden="true" style="--icon-url:url('${E(new URL(name,pl.base).href)}')"></span>`;}return icon(name||'plugin',cls);}
 function typeInfo(d){
- const t=P.docTypeOf(d);if(t)return {label:(d.kind==='ebook'&&d.format)||t.label,icon:t.icon,key:t.iconClass,pluginId:t.pluginId};
+ const t=P.docTypeOf(d);if(t)return {label:d.canvasType==='time'?'自由笔记':d.canvasType==='plain'?(d.pages[0]?.portable==='infinite'?'无限画布':d.pages[0]?.infinite?'自由笔记':'笔记本'):(d.kind==='ebook'&&d.format)||t.label,icon:t.icon,key:t.iconClass,pluginId:t.pluginId};
  const o=P.ownerOf(d);return {label:o?o.manifest.name:'需要插件',icon:'plugin',key:'plugin',missing:true,owner:o};
 }
 function typeIcon(d,extra=''){const t=typeInfo(d);return `<span class="type-icon t-${t.key} ${extra}" aria-hidden="true">${pIcon(t.icon,t.pluginId)}</span>`;}
 function renderLibrary(){
  extUnmount();queueMicrotask(placeToolbar);
- if(!['all','recent','favorites'].includes(S.view)&&!S.view.startsWith('folder:'))S.view='all';/* its plugin was switched off */S.active=null;S.renderEpoch++;gesture=null;thumbObserver?.disconnect();viewportObserver?.disconnect();
+ if(!['all','recent','favorites'].includes(S.view)&&!S.view.startsWith('folder:'))S.view='all';S.active=null;S.renderEpoch++;gesture=null;thumbObserver?.disconnect();viewportObserver?.disconnect();
  const q=S.query.toLocaleLowerCase();
  const matches=new Map(),filtered=S.docs.filter(d=>{if(!inView(d,S.view))return false;const m=matchDoc(d,q);if(m.snippet)matches.set(d.id,m.snippet);return m.ok;});
  filtered.sort((a,b)=>S.sort==='title'?a.title.localeCompare(b.title,'zh-CN'):S.sort==='created'?b.createdAt-a.createdAt:S.view==='recent'?b.lastOpened-a.lastOpened:b.updatedAt-a.updatedAt);
@@ -519,7 +519,7 @@ async function nativeBack(){
  if(S.active&&doc()?.kind!=='discussion'&&S.selection.size){S.selection.clear();drawInk();return true;}
  if(S.active&&doc()?.kind!=='discussion'&&S.commentsOpen&&view.clientWidth<600){toggleComments();return true;}
  if(S.active){await goHome();return true;}
- if(S.query||S.view!=='all'){S.query='';S.view='all';renderLibrary();return true;}
+ if(S.query||S.view!=='all'){if(!S.query)S.view=folderView(parentOf(currentFolder()));S.query='';renderLibrary();return true;}
  return false;
 }
 function nativeHelp(){
@@ -694,7 +694,7 @@ function nativeFitZoom(){const p=page(),w=$('#workspace');if(!p||p.infinite||!w)
 async function goHome(){if(EMBED){finishText();await flush();host()?.closeSplit();return;}const ticket=++navigation;finishText();await flush();if(S.split)await closeSplit();if(ticket!==navigation)return;S.pdf=null;renderLibrary();await releasePdfs(null);}
 async function addPage(){
  const cur=page(),ct=P.canvasType(doc().canvasType||'plain'),modes=ct?.paperModes||['infinite','paged'];let template=titleEditable(cur)?cur.template:'dot';const mode=cur.infinite?'infinite':'paged';
- dialog('添加页面',`<div class="field-label">纸张范围</div>${pageModeChoice(mode,modes)}<div class="field-label">内页样式</div>${templateChoices(template)}<div class="field-label">线距</div>${spacingChoice(titleEditable(cur)&&cur.spacing||'standard')}<p class="field-hint">${E(ct?.addPageHint||(doc().canvasType==='time'?'时间画布的新页面会自动写入日期和时间。':'新页面插入到当前页之后，可以在页面顶部写标题。'))}</p>${actions('插入到当前页后')}`,{submit:async f=>{const before=pageSnapshot();doc().pages.splice(S.page+1,0,makeCanvasPage(template,f.get('mode')==='infinite'&&modes.includes('infinite'),doc().canvasType||'plain',{spacing:f.get('spacing'),margin:titleEditable(cur)&&cur.template===template?cur.margin:undefined}));S.page++;remember(before);closeModal();renderThumbList();await showPage();await renderThumbnails();}});
+ dialog('添加页面',`<div class="field-label">纸张范围</div>${pageModeChoice(mode,modes)}<div class="field-label">内页样式</div>${templateChoices(template)}<div class="field-label">线距</div>${spacingChoice(titleEditable(cur)&&cur.spacing||'standard')}<p class="field-hint">${E(ct?.addPageHint||(doc().canvasType==='time'?'自由笔记的新页面会自动写入日期和时间。':'新页面插入到当前页之后，可以在页面顶部写标题。'))}</p>${actions('插入到当前页后')}`,{submit:async f=>{const before=pageSnapshot();doc().pages.splice(S.page+1,0,makeCanvasPage(template,f.get('mode')==='infinite'&&modes.includes('infinite'),doc().canvasType||'plain',{spacing:f.get('spacing'),margin:titleEditable(cur)&&cur.template===template?cur.margin:undefined}));S.page++;remember(before);closeModal();renderThumbList();await showPage();await renderThumbnails();}});
  bindChoices('template',v=>template=v);
 }
 function editorMenu(){const p=page(),n=doc().pages.length,canvas=titleEditable(p);dialog('页面与笔记',`<div class="menu-choices"><button type="button" data-page-menu="rename-page">${icon('title')}重命名页面</button>${canvas?`<button type="button" data-page-menu="setup">${icon('spacing')}<span>纸张样式<small>横线、方格、点阵，线距宽窄，左侧边距线</small></span></button>`:''}<button type="button" data-page-menu="date" class="narrow-only">${icon('date-add')}插入日期和时间</button><button type="button" data-page-menu="find" class="narrow-only">${icon('search')}查找原文与批注</button><button type="button" data-page-menu="bookmark">${icon('bookmark')}${p.bookmark?'移除当前页书签':'给当前页加书签'}</button><button type="button" data-page-menu="duplicate">${icon('duplicate')}复制当前页</button><button type="button" data-page-menu="add">${icon('plus')}添加页面</button><button type="button" data-page-menu="up" ${S.page===0?'disabled':''}>${icon('up')}页面上移</button><button type="button" data-page-menu="down" ${S.page===n-1?'disabled':''}>${icon('down-arrow')}页面下移</button><div class="menu-sep"></div><button type="button" data-page-menu="rename">${icon('edit')}重命名笔记</button>${EMBED?'':`<button type="button" data-page-menu="split">${icon('split')}${S.split?'关闭分屏':'在右侧分屏打开另一本'}</button>`}<button type="button" data-page-menu="backup">${icon('download')}<span>导出可编辑备份<small>.inknote 文件，可在其他电脑导入继续编辑</small></span></button><button type="button" data-page-menu="help">${icon('help')}快捷键与帮助</button><div class="menu-sep"></div><button type="button" data-page-menu="clear" class="danger">${icon('eraser')}清除当前页全部批注</button><button type="button" data-page-menu="delete" class="danger" ${n===1?'disabled':''}>${icon('trash')}删除当前页</button></div>`,{subtitle:`第 ${S.page+1} 页，共 ${n} 页${p.title?' · '+p.title:''}`});
@@ -1804,8 +1804,8 @@ async function changeFolder(source,parent,name){
   const target=name===null?null:destination(S.folders,parent,name,source);
   const {folders,map}=source?relocate(S.folders,source,target):{folders:[...S.folders,target],map:x=>x};
   const edits=S.docs.filter(d=>map(d.folder)!==d.folder).map(d=>({...d,folder:map(d.folder)}));
-  const active=new Set(folders.map(dirOfFolder));
-  const retired=state.folder?[...new Set([...state.retired,...S.folders.map(dirOfFolder)])].filter(n=>!active.has(n)):[];
+  const active=new Set(folders.map(f=>dirOfFolder(f).toLowerCase()));
+  const retired=state.folder?[...new Set([...state.retired,...S.folders.map(dirOfFolder)])].filter(n=>!active.has(n.toLowerCase())):[];
   await saveFolders(folders,edits,{...state,retired});
   for(const d of edits)S.docs.find(old=>old.id===d.id).folder=d.folder;
   S.folders=folders;state.retired=retired;
