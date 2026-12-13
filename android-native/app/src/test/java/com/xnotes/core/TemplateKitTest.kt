@@ -10,6 +10,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TemplateKitTest {
+    @Test fun packsKeepOnlySelectedTemplatesAndRejectBrokenMembers() {
+        val all = Preset.modules.values.map { Preset(it.title,it,it.defaults) }
+        val selected = listOf(all.first(), all.last())
+        val raw = TemplatePack.write(selected)
+        assertEquals(selected.map { it.name }, TemplatePack.read(raw).map { it.name })
+        assertEquals(selected.first().encode(),TemplatePack.write(selected.take(1)))
+        assertTrue(runCatching { TemplatePack.read(raw.replace("discussion","unknown")) }.isFailure)
+        assertTrue(runCatching { TemplatePack.write(emptyList()) }.isFailure)
+        assertTrue(runCatching { TemplatePack.write(List(101) { all.first() }) }.isFailure)
+    }
+
     @Test fun fourRecipesStayIndependentAndRoundTrip() {
         for ((_, module) in Preset.modules) {
             val raw = Preset("示例", module, module.defaults).encode()

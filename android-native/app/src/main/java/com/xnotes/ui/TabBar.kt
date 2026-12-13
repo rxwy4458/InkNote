@@ -164,7 +164,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     val measurer = rememberTextMeasurer()
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
-    val panel = if (palette.isDark) Color(0xFF18283E) else Color(0xFF174F88)
+    val panel = if (palette.isDark) Color(0xFF12233B) else Color(0xFF18528E)
 
     BoxWithConstraints(Modifier.fillMaxWidth().height(STRIP_H).background(panel)) {
         val wide = maxWidth >= 820.dp

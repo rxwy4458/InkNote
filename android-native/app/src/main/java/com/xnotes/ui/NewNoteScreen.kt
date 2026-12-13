@@ -203,6 +203,7 @@ internal fun NewNoteScreen(
     onCreate: (String, Editor.NewNoteSetup) -> Unit,
     onClose: () -> Unit,
     coverEdit: CoverEdit? = null,
+    onPresets: (() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         MatchActivityWindow()
@@ -864,6 +865,9 @@ internal fun NewNoteScreen(
                             Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().height(2.dp).background(if (nameFocused) accent else Color.Transparent))
                             if (error != null) Text(error, color = palette.danger.toComposeColor(), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                         }
+                        if (!coverOnly && onPresets != null) Text("选模板", color = accent,
+                            fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                            modifier = Modifier.clickable(enabled = !busy, onClick = onPresets).padding(vertical = 12.dp))
                         Button(
                             onClick = { create() },
                             shape = RoundedCornerShape(12.dp),

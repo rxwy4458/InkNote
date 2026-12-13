@@ -1,8 +1,6 @@
 package com.xnotes.ui
 
 import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +32,7 @@ private val InkBlue = Color(0xff19579c)
 private val PaperCorner = RoundedCornerShape(7.dp)
 
 @Composable
-private fun Link(label: String, primary: Boolean = false, action: () -> Unit) {
+internal fun TemplateAction(label: String, primary: Boolean = false, action: () -> Unit) {
     val palette = LocalPalette.current
     Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
         color = if (primary) Color.White else palette.accent.toComposeColor(),
@@ -95,7 +93,7 @@ internal fun RulingControls(module: TemplateModule, r: Ruling, change: (Ruling) 
 @Composable
 internal fun TemplateLink(seed: Preset, apply: ((Preset) -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
-    Link("模板库  ·  导入与导出") { open = true }
+    TemplateAction("选择模板") { open = true }
     if (open) TemplateCenter(seed, { open = false }, apply = apply)
 }
 
@@ -116,7 +114,6 @@ internal fun TemplateCenter(
     var selectedId by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var output by remember { mutableStateOf("") }
     val module = chosen.module
     fun select(p: Preset, key: String? = null) {
         chosen = p
@@ -141,33 +138,6 @@ internal fun TemplateCenter(
         select(p, key)
         msg = "已保存到模板库"
     }
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) task {
-            val p = withContext(Dispatchers.IO) {
-                requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
-                    val bytes = ByteArray(Preset.LIMIT + 1)
-                    var size = 0
-                    while (size < bytes.size) {
-                        val n = stream.read(bytes, size, bytes.size - size)
-                        if (n <= 0) break
-                        size += n
-                    }
-                    require(size <= Preset.LIMIT) { "模板不能超过 64 KB" }
-                    Preset.decode(String(bytes, 0, size, Charsets.UTF_8))
-                }
-            }
-            require(seed == null || p.module == seed.module) { "请从文档库导入「${p.module.title}」模板" }
-            save(p)
-        }
-    }
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) task {
-            withContext(Dispatchers.IO) {
-                requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(output) }
-            }
-            msg = "模板已导出"
-        }
-    }
     val palette = LocalPalette.current
     val fg = palette.text.toComposeColor()
     Dialog(onDismissRequest = { if (!busy) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -175,29 +145,28 @@ internal fun TemplateCenter(
             .clip(RoundedCornerShape(15.dp)).background(palette.panel.toComposeColor())) {
             Row(Modifier.fillMaxWidth().background(InkBlue).padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("模板库", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
-                Text("导入文件", color = Color.White, modifier = Modifier.clickable(!busy) { importer.launch(arrayOf("*/*")) }.padding(5.dp))
+                Text("选择模板", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
                 Text("关闭", color = Color.White, modifier = Modifier.clickable(!busy) { close() }.padding(5.dp))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (seed == null) {
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        for (m in Preset.modules.values) Link(m.title, m == module) { select(Preset(m.title, m, m.defaults)) }
+                        for (m in Preset.modules.values) TemplateAction(m.title, m == module) { select(Preset(m.title, m, m.defaults)) }
                     }
                 } else Text(module.title, color = fg, fontWeight = FontWeight.Bold)
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    Link(if (seed == null || module == PostModule) "内置默认" else "当前样式", selectedId == null) {
+                    TemplateAction(if (seed == null || module == PostModule) "内置默认" else "当前样式", selectedId == null) {
                         select(seed ?: Preset(module.title, module, module.defaults))
                     }
-                    for ((id, p) in saved) if (p.module == module) Link(p.name, selectedId == id) { select(p, id) }
+                    for ((id, p) in saved) if (p.module == module) TemplateAction(p.name, selectedId == id) { select(p, id) }
                 }
                 Field(chosen.name, "模板名称") { chosen = chosen.copy(name = it.take(64)) }
                 if (module == PostModule) {
                     val data = chosen.data
                     PanelCaption("评论顺序")
                     Row {
-                        for ((k,v) in listOf("top" to "热门", "newest" to "最新")) Link(v, data.word("order") == k) {
+                        for ((k,v) in listOf("top" to "热门", "newest" to "最新")) TemplateAction(v, data.word("order") == k) {
                             chosen = chosen.copy(data = JSONObject(data.toString()).put("order", k))
                         }
                     }
@@ -215,12 +184,8 @@ internal fun TemplateCenter(
                     Text(chosen.data.toString(2), color = fg)
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    Link("另存模板") { val copy = chosen; task { save(copy) } }
-                    Link("导出 .gnxt") { task {
-                        output = chosen.encode()
-                        exporter.launch(chosen.name.replace(Regex("[^一-龥a-zA-Z0-9 _-]"), "_") + ".gnxt")
-                    } }
-                    selectedId?.let { id -> Link("移出模板库") {
+                    TemplateAction("另存模板") { val copy = chosen; task { save(copy) } }
+                    selectedId?.let { id -> TemplateAction("移出模板库") {
                         task {
                             check(withContext(Dispatchers.IO) { store.edit().remove(id).commit() })
                             revision++
@@ -233,12 +198,12 @@ internal fun TemplateCenter(
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (busy) "处理中…" else msg.ifEmpty { "模板不包含原笔记内容" },
                     color = fg, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                if (create != null) Link("用模板新建", true) { task {
+                if (create != null) TemplateAction("用模板新建", true) { task {
                     chosen.encode()
                     val safe = chosen.name.trim().replace(Regex("[\\\\/:*?\u0022<>|]"), "_")
                     create(chosen, safe)
                 } }
-                if (apply != null && seed != null) Link("应用样式", true) { task {
+                if (apply != null && seed != null) TemplateAction("应用样式", true) { task {
                     require(chosen.module == seed.module)
                     apply(Preset.decode(chosen.encode()))
                     close()

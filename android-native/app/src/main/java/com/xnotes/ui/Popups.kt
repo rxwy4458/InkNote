@@ -681,7 +681,7 @@ internal fun DropdownMenu(
     modifier: Modifier = Modifier,
     offset: DpOffset = LocalMenuOffset.current,
     properties: PopupProperties = PopupProperties(focusable = true),
-    shape: Shape = MaterialTheme.shapes.large,
+    shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
     containerColor: Color = LocalPalette.current.menuBg.toComposeColor(),
     // A menu that does not take focus lets a touch outside it through, which only a popup can do.
     inWindow: Boolean = properties.focusable,

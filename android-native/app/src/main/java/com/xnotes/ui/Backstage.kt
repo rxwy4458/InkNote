@@ -631,7 +631,7 @@ private fun BackstageMain(
 /** A sidebar row's pill, inset in the sheet on the usual 48dp pitch and filled when [selected]; the caller adds its click and content padding. */
 @Composable
 private fun Modifier.sidebarRow(selected: Boolean): Modifier {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     return fillMaxWidth()
         .padding(horizontal = ROW_INSET, vertical = 2.dp)
         .height(44.dp)
@@ -845,7 +845,6 @@ private fun NewItemMenuItems(
         onClick = { onClose(); onPick() },
         modifier = Modifier.height(50.dp),
     )
-    item(XnotesIcons.copy, "模板库 · 导入与导出") { onCreateMode(CreateMode.TEMPLATES) }
     item(XnotesIcons.edit, stringResource(R.string.new_note_menu)) { onCreateMode(CreateMode.FILE) }
     item(XnotesIcons.alignLeft, stringResource(R.string.gn_scroll)) { onCreateMode(CreateMode.SCROLL) }
     item(XnotesIcons.discussion, stringResource(R.string.gn_new_discussion)) { onCreateMode(CreateMode.DISCUSSION) }
@@ -1379,7 +1378,6 @@ private fun ExplorerSection(
                 }
             },
             onDiscussion = { onCreateMode(CreateMode.DISCUSSION) },
-            onTemplates = { onCreateMode(CreateMode.TEMPLATES) },
             onNewScroll = { onCreateMode(CreateMode.SCROLL) },
             onNewCanvas = { onCreateMode(CreateMode.CANVAS) },
             onImportPdf = { callsNow.value.importPdf() },
@@ -1700,7 +1698,6 @@ private fun ExplorerSection(
                     Spacer(Modifier.height(EXPLORER_HEADER))
                     chipRow(48.dp)
                     EmptyPane(empty.text, empty.art, if (!empty.offersCreate) null else { {
-                        PrimaryButton(XnotesIcons.copy, "模板库") { onCreateMode(CreateMode.TEMPLATES) }
                         PrimaryButton(XnotesIcons.edit, stringResource(R.string.new_note_menu)) { onCreateMode(CreateMode.FILE) }
                         PrimaryButton(XnotesIcons.canvas, stringResource(R.string.new_canvas_menu)) { onCreateMode(CreateMode.CANVAS) }
                         PrimaryButton(XnotesIcons.importDoc, stringResource(R.string.import_pdf), onClick = calls.importPdf)
@@ -2013,6 +2010,7 @@ private fun ExplorerSection(
         var busy by remember { mutableStateOf(false) }
         NewNoteScreen(
             editor = editor,
+            onPresets = { onCreateMode(CreateMode.TEMPLATES) },
             initialName = remember { nextUntitled(editor, editor.cachedChildren(root, currentDocId)) },
             error = fieldError,
             busy = busy,
