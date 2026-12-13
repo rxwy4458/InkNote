@@ -1854,6 +1854,40 @@ private fun ExplorerSection(
                         }
                     }
                     Spacer(Modifier.width(4.dp))
+                    val cloudContext = androidx.compose.ui.platform.LocalContext.current
+                    val cloudPrefs = remember { cloudContext.getSharedPreferences("cloudFolders", 0) }
+                    var cloudDialog by remember { mutableStateOf(false) }
+                    val cloudPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+                    ) { tree ->
+                        if (tree != null) {
+                            val ok = runCatching {
+                                cloudContext.contentResolver.takePersistableUriPermission(tree,
+                                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                            }.isSuccess
+                            if (ok) {
+                                val before = editor.browseRoot
+                                if (before != cloudPrefs.getString("tree",null)) cloudPrefs.edit().putString("previous",before).apply()
+                                cloudPrefs.edit().putString("tree",tree.toString()).apply()
+                                editor.updateBrowseRoot(tree.toString())
+                            } else android.widget.Toast.makeText(cloudContext,"目录未授予读写权限",android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    if (cloudDialog) {
+                        val connected = editor.browseRoot != null && editor.browseRoot == cloudPrefs.getString("tree",null)
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest={cloudDialog=false},
+                            title={ Text("百度网盘 · 同步目录") },
+                            text={ Text(if(connected) "已使用授权目录。文件由目录提供方同步。切回原笔记库会保留两边的文件。" else "选择百度网盘提供的可写目录，或已配置双向同步的本地目录。新笔记将直接保存到该目录。原笔记库保留在原处。若系统未列出百度网盘，请先设置本地同步目录。") },
+                            confirmButton={ androidx.compose.material3.TextButton(onClick={ cloudDialog=false;cloudPicker.launch(null) }) { Text("选择并授权目录") } },
+                            dismissButton={ androidx.compose.material3.TextButton(onClick={
+                                cloudDialog=false
+                                if(connected){
+                                    val prev=cloudPrefs.getString("previous",null)
+                                    if(prev==null) editor.useInternalStorage() else editor.updateBrowseRoot(prev)
+                                }
+                            }){Text(if(connected)"切回原笔记库" else "取消")} })
+                    }
                     var moreOpen by remember { mutableStateOf(false) }
                     Box(Modifier.floatingBacking(liftNow, CircleShape, floatFill, floatEdge)) {
                         ExplorerIcon(XnotesIcons.more, stringResource(R.string.more), palette.accent.toComposeColor()) { moreOpen = true }
@@ -1864,6 +1898,7 @@ private fun ExplorerSection(
                                 MenuItem(pluralStringResource(R.plurals.paste_items_here, clip.entries.size, clip.entries.size), XnotesIcons.paste, onClick = { moreOpen = false; paste(clip) })
                             }
                             MenuItem(stringResource(R.string.select_all), XnotesIcons.selectAll, onClick = { moreOpen = false; selection.clear(); selection.addAll(arranged.orEmpty()) })
+                            MenuItem("百度网盘 · 同步目录", XnotesIcons.folder) { moreOpen=false;cloudDialog=true }
                             MenuItem(stringResource(R.string.change_folder), XnotesIcons.folder, onClick = { moreOpen = false; calls.pickRoot() })
                             MenuItem(stringResource(R.string.forget_folder), XnotesIcons.close, onClick = { moreOpen = false; editor.clearBrowseRoot() })
                         }
