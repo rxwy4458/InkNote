@@ -24,7 +24,7 @@ class SettingsTest {
         assertEquals(1.0, s.renderScale, 1e-9)
         assertFalse(s.sidebarVisible)
         assertEquals(PageSize.A4, s.prefs.defaultPageSize)
-        assertEquals("system", s.prefs.uiAppearance)
+        assertEquals("light", s.prefs.uiAppearance)
         assertEquals(com.xnotes.canvas.ViewSettings(keepImages = true), s.viewDefaultsLight)
         assertEquals(com.xnotes.canvas.ViewSettings(invert = 95, keepImages = true), s.viewDefaultsDark)
     }
@@ -273,9 +273,14 @@ class SettingsTest {
         assertEquals(PageSize.CUSTOM_MIN_MM, back.customPageHeightMm, 1e-9)
     }
 
-    @Test fun malformedAppearanceFallsBackToSystem() {
+    @Test fun malformedAppearanceFallsBackToLight() {
         val o = JSONObject().put("prefs", JSONObject().put("ui_appearance", "rainbow"))
-        assertEquals("system", Settings.fromJson(o).prefs.uiAppearance)
+        assertEquals("light", Settings.fromJson(o).prefs.uiAppearance)
+        for ((legacy, expected) in mapOf("oled" to "dark", "system" to "light")) {
+            val migrated = Preferences.fromJson(JSONObject().put("ui_appearance",legacy).put("liquid_glass",true))
+            assertEquals(expected,migrated.uiAppearance)
+            assertEquals(true,migrated.liquidGlass)
+        }
     }
 
     @Test fun toolbarColorsPaddedToFifteen() {
@@ -624,8 +629,8 @@ class SettingsTest {
         for (style in MaterialStyle.entries) for (mode in MaterialColourMode.entries) for (surface in listOf(null, Rgba(0, 0, 128))) {
             val p = Preferences(materialMode = mode, materialAccent = Rgba(128, 0, 0), materialSurface = surface, materialStyle = style)
             assertEquals(p, Preferences.fromJson(p.toJson()))
-            for (appearance in listOf("light", "dark", "oled", "system")) {
-                val changed = p.copy(uiAppearance = appearance)
+            for (appearance in listOf("light", "dark")) for (glass in listOf(true,false)) {
+                val changed = p.copy(uiAppearance = appearance, liquidGlass = glass)
                 assertEquals(changed, Preferences.fromJson(changed.toJson()))
             }
         }
