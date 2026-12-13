@@ -8025,6 +8025,28 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     // --- tools & colour ---
 
+    fun selectDocumentText() {
+        if (hasPdf) {
+            val cfg = controller.configFor(Tool.MARKUP)
+            updateToolConfig(Tool.MARKUP, cfg.copy(markupMode = com.xnotes.core.tools.MarkupMode.SELECT))
+            selectTool(Tool.MARKUP)
+            message = "拖选 PDF 文字，调整两端手柄后点复制"
+        } else {
+            if (readOnly) toggleReadOnly()
+            selectTool(Tool.TEXT)
+            message = "长按或双击正文选词，拖动手柄调整范围"
+        }
+    }
+
+    fun pasteDocumentText() {
+        if (readOnly) return
+        if (clipboardText().isNullOrEmpty()) { message = "剪贴板中没有文字"; return }
+        if (flowText.active) { pastePlainAtCaret(); return }
+        val position = state.viewportToContent(Pt(state.viewportW * 0.25, state.viewportH * 0.45))
+        if (state.pageIndexAtContent(position) == null) { message = "请将页面移到屏幕中央再粘贴"; return }
+        typeAt(position, paste = true)
+    }
+
     fun selectTool(t: Tool) {
         // The markup tool marks a PDF's text: a note without one gets Pan, and the next with one gets it back.
         markupResting = t == Tool.MARKUP && !hasPdf
