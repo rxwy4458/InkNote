@@ -1,3 +1,4 @@
+import {expanded,parentOf,leaf,within,destination,relocate,saveFolders} from './folders.mjs';
 import {library,createMenu,glyph} from './shelf.mjs';
 import {transfer} from './transfer.mjs';
 import {icon} from './icons.mjs';
@@ -20,7 +21,7 @@ import * as Native from './native.mjs';
 import {templateCenter} from './template-center.mjs';
 import {preset,instantiate,fromPage,applyStyle,restoreStyle,sortThreads} from './template-kit.mjs';
 import {extendPlane} from './infinite.mjs';
-export const APP_VERSION='1.0.0';
+export const APP_VERSION='1.1.0';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),view=$('#view'),modal=$('#modal'),modalForm=$('#modal-form');
@@ -30,7 +31,7 @@ const params=new URLSearchParams(location.search),EMBED=params.get('pane')==='sp
 const host=()=>EMBED?window.parent.__inknoteHost:null;
 // Android app (Capacitor): touch gestures, the back button, saving exports to the phone. Never true on the desktop.
 const NATIVE=Native.NATIVE&&!EMBED;
-const S={accent:{primary:'#65558f',tertiary:'#7e5260'},theme:null,toolbarDock:'top',scrollMode:'continuous',eraserMode:'stroke',eraserSize:18,clipboard:null,editingText:null,split:null,splitRatio:.5,docs:[],folders:['学习','工作','个人'],view:'all',query:'',sort:'updated',list:false,active:null,tabs:[],page:0,tool:'pen',color:COLORS[0],marker:MARKERS[0],width:2.3,markerWidth:16,textSize:17,penOnly:false,zoom:1,sidebar:false,selection:new Set(),pdf:null,renderEpoch:0,find:[],findIndex:0,findQuery:'',findOpen:false,commentsOpen:false,commentDraft:null,activeThread:null,collapsedThreads:new Set()};
+const S={accent:{primary:'#65558f',tertiary:'#7e5260'},theme:null,toolbarDock:'top',scrollMode:'continuous',eraserMode:'stroke',eraserSize:18,clipboard:null,editingText:null,split:null,splitRatio:.5,docs:[],folders:[],folded:new Set(),view:'all',query:'',sort:'updated',list:false,active:null,tabs:[],page:0,tool:'pen',color:COLORS[0],marker:MARKERS[0],width:2.3,markerWidth:16,textSize:17,penOnly:false,zoom:1,sidebar:false,selection:new Set(),pdf:null,renderEpoch:0,find:[],findIndex:0,findQuery:'',findOpen:false,commentsOpen:false,commentDraft:null,activeThread:null,collapsedThreads:new Set()};
 const history=new Map(),pending=new Map();let saveTimer,saveChain=Promise.resolve(),saving=0,saveError=false,gesture=null,textarea=null,importing=false,closing=false,thumbObserver,navigation=0,viewportObserver,viewportFrame;
 const doc=()=>S.docs.find(d=>d.id===S.active);
 const page=()=>doc()?.pages[S.page];
@@ -57,15 +58,13 @@ function actions(ok='保存',danger=false){return `<div class="modal-actions"><b
 function ask(title,label,value='',{type='text',ok='保存'}={}){return new Promise(resolve=>{dialog(title,`<label class="field-label" for="answer">${E(label)}</label><input class="field-input" id="answer" name="answer" type="${type}" value="${E(value)}" required maxlength="160" autocomplete="off">${actions(ok)}`,{submit:f=>{const v=f.get('answer').trim();if(v){closeModal();resolve(v);}}});modal.addEventListener('close',function closed(){if(modal.open)return;modal.removeEventListener('close',closed);resolve(null);});});}
 async function passwordPrompt(retry){return ask(retry?'密码不正确':'这份 PDF 需要密码',retry?'请重新输入打开密码':'输入密码后在本机打开','',{type:'password',ok:'打开 PDF'});}
 
-const NAV_MAIN=[['all','home','全部笔记'],['recent','clock','最近打开'],['favorites','star','已收藏']];
-const navKinds=()=>P.categories().map(c=>[c.id,c.icon,c.title,c.pluginId]);
+const NAV_MAIN=[['all','home','我的文档'],['recent','clock','最近打开'],['favorites','star','已收藏']];
 const TONES=['olive','sand','blue','pink'];
 function inView(d,view){
- if(view==='all')return true;if(view==='recent')return !!d.lastOpened;if(view==='favorites')return !!d.favorite;
- const cat=P.categories().find(c=>c.id===view);if(cat){try{return !!cat.match(d);}catch{return false;}}
+ if(view==='all')return !!S.query||!d.folder;if(view==='recent')return !!d.lastOpened;if(view==='favorites')return !!d.favorite;
  return view.startsWith('folder:')&&d.folder===view.slice(7);
 }
-function viewTitle(view){return Object.fromEntries([...NAV_MAIN,...navKinds()].map(([v,,l])=>[v,l]))[view]||(view.startsWith('folder:')?view.slice(7):'全部笔记');}
+function viewTitle(view){return Object.fromEntries(NAV_MAIN.map(([v,,l])=>[v,l]))[view]||(view.startsWith('folder:')?view.slice(7):'全部笔记');}
 // Plugin icons: a Material Symbols name from the app's set, or an .svg file inside the plugin folder.
 function pIcon(name,pluginId,cls=''){if(typeof name==='string'&&/\.svg$/i.test(name)){const pl=P.plugin(pluginId);if(pl)return `<span class="icon icon-svg ${cls}" aria-hidden="true" style="--icon-url:url('${E(new URL(name,pl.base).href)}')"></span>`;}return icon(name||'plugin',cls);}
 function typeInfo(d){
@@ -75,11 +74,11 @@ function typeInfo(d){
 function typeIcon(d,extra=''){const t=typeInfo(d);return `<span class="type-icon t-${t.key} ${extra}" aria-hidden="true">${pIcon(t.icon,t.pluginId)}</span>`;}
 function renderLibrary(){
  extUnmount();queueMicrotask(placeToolbar);
- if(!['all','recent','favorites'].includes(S.view)&&!S.view.startsWith('folder:')&&!P.categories().some(c=>c.id===S.view))S.view='all';/* its plugin was switched off */S.active=null;S.renderEpoch++;gesture=null;thumbObserver?.disconnect();viewportObserver?.disconnect();
+ if(!['all','recent','favorites'].includes(S.view)&&!S.view.startsWith('folder:'))S.view='all';/* its plugin was switched off */S.active=null;S.renderEpoch++;gesture=null;thumbObserver?.disconnect();viewportObserver?.disconnect();
  const q=S.query.toLocaleLowerCase();
  const matches=new Map(),filtered=S.docs.filter(d=>{if(!inView(d,S.view))return false;const m=matchDoc(d,q);if(m.snippet)matches.set(d.id,m.snippet);return m.ok;});
  filtered.sort((a,b)=>S.sort==='title'?a.title.localeCompare(b.title,'zh-CN'):S.sort==='created'?b.createdAt-a.createdAt:S.view==='recent'?b.lastOpened-a.lastOpened:b.updatedAt-a.updatedAt);
- view.innerHTML=library({state:S,items:filtered,matches,nav:[...NAV_MAIN,...navKinds()],inView,title:viewTitle(S.view),typeInfo,relative});
+ view.innerHTML=library({state:S,items:filtered,matches,nav:NAV_MAIN,inView,title:viewTitle(S.view),typeInfo,relative});
  view.querySelectorAll('.gx-record').forEach(el=>el.onkeydown=e=>{
    if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();el.click();}
  });
@@ -91,13 +90,13 @@ function templateChoices(template){return `<div class="template-grid" role="radi
 function bindChoices(attr,set){modal.querySelectorAll(`[data-${attr}]`).forEach(b=>b.onclick=()=>{set(b.getAttribute('data-'+attr));modal.querySelectorAll(`[data-${attr}]`).forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-checked',x===b);});});}
 function pageModeChoice(mode='infinite',modes=['infinite','paged']){if(!modes.includes(mode))mode=modes[0];return `<div class="segmented" role="radiogroup" aria-label="纸张范围">${modes.map(m=>`<label><input type="radio" name="mode" value="${m}" ${mode===m?'checked':''}><span>${icon('check')}${m==='infinite'?'无限画布':'A4 分页'}</span></label>`).join('')}</div>`;}
 async function newNotebook(kind){
- const types=P.canvasTypes();if(!types.length){toast('没有启用任何画布插件。请在「设置 → 插件」中启用。',true);return;}
+ const types=P.canvasTypes().filter(c=>!kind||c.id===kind);if(!types.length){toast('没有启用任何画布插件。请在「设置 → 插件」中启用。',true);return;}
  let ct=types.find(c=>c.id===kind)||types.find(c=>c.id===S.view)||types[0],template=ct.defaultTemplate,color='olive';
  const modeHTML=(keep)=>pageModeChoice(keep&&ct.paperModes.includes(keep)?keep:ct.paperModes.includes('infinite')?'infinite':'paged',ct.paperModes);
  const hint=()=>ct.paperModes.length===1&&ct.paperModes[0]==='paged'?`${E(ct.title)}使用 A4 分页。`:'无限画布从左上角开始，随内容向右、向下延伸；A4 分页适合打印。';
  dialog('新建画布',`<label class="field-label" for="note-name">名称</label><input class="field-input" id="note-name" name="title" placeholder="给这本笔记起个名字" value="未命名笔记" maxlength="100" required autocomplete="off">
  <div class="field-label">画布类型</div><div class="choice-cards" role="radiogroup" aria-label="画布类型">${types.map(c=>`<button type="button" class="choice-card ${c.id===ct.id?'active':''}" data-canvas-kind="${E(c.id)}" role="radio" aria-checked="${c.id===ct.id}"><span class="choice-icon">${pIcon(c.icon,c.pluginId)}</span><span><strong>${E(c.title)}</strong><small>${E(c.subtitle)}</small></span></button>`).join('')}</div>
- <div class="field-row"><div><div class="field-label">纸张范围</div><div id="paper-mode">${modeHTML()}</div></div><div><label class="field-label" for="note-folder">文件夹</label><select class="field-input" name="folder" id="note-folder"><option value="">未分类</option>${S.folders.map(f=>`<option value="${E(f)}" ${S.view==='folder:'+f?'selected':''}>${E(f)}</option>`).join('')}</select></div></div>
+ <div class="field-row"><div><div class="field-label">纸张范围</div><div id="paper-mode">${modeHTML()}</div></div><div><label class="field-label" for="note-folder">文件夹</label><select class="field-input" name="folder" id="note-folder"><option value="">我的文档</option>${S.folders.map(f=>`<option value="${E(f)}" ${S.view==='folder:'+f?'selected':''}>${E(f)}</option>`).join('')}</select></div></div>
  <p class="field-hint" id="paper-hint">${hint()}</p>
  <div class="field-label">内页样式</div>${templateChoices(template)}
  <div class="field-label">线距</div>${spacingChoice('standard')}
@@ -176,7 +175,7 @@ function themeDialog(){
  bind();
 }
 async function renameDoc(id=S.active){const d=S.docs.find(x=>x.id===id);if(!d)return;const value=await ask('重命名','名称',d.title);if(value){const old=d.title,p0=d.pages[0];if(d.kind==='notebook'&&p0&&p0.template!=='guide'&&p0.sourceIndex===null&&p0.title!==undefined&&(p0.title===old||!p0.title)){p0.title=value;if(S.active===id){updateThumbTitle(0,value);if(S.page===0)run(()=>showPage({resetScroll:false}));updateThumb(0);}}d.title=value;d.updatedAt=Date.now();await store.save(d);if(S.active){refreshTitle();if(d.kind==='discussion')$('.discussion-intro h1').textContent=d.title;}else renderLibrary();}}
-function moveDoc(id){const d=S.docs.find(x=>x.id===id);dialog('移动到文件夹',`<label class="field-label" for="target-folder">文件夹</label><select class="field-input" id="target-folder" name="folder"><option value="">未分类</option>${S.folders.map(f=>`<option ${d.folder===f?'selected':''} value="${E(f)}">${E(f)}</option>`).join('')}</select>${actions('移动')}`,{submit:async f=>{d.folder=f.get('folder');await store.save(d);closeModal();if(!S.active)renderLibrary();toast('笔记已移动');}});}
+function moveDoc(id){const d=S.docs.find(x=>x.id===id);dialog('移动到文件夹',`<label class="field-label" for="target-folder">文件夹</label><select class="field-input" id="target-folder" name="folder"><option value="">我的文档</option>${S.folders.map(f=>`<option ${d.folder===f?'selected':''} value="${E(f)}">${E(f)}</option>`).join('')}</select>${actions('移动')}`,{submit:async f=>{d.folder=f.get('folder');await store.save(d);closeModal();if(!S.active)renderLibrary();toast('笔记已移动');}});}
 function deleteDoc(id){const d=S.docs.find(x=>x.id===id);dialog('删除这本笔记？',`<p class="help-note">“${E(d.title)}”将从本机移除，无法撤销。${EXCHANGE.status?.folder?'笔记库文件夹里对应的文件会移到回收站。':'需要的话，先在「⋯」菜单里导出一份 .inknote 备份。'}</p>${actions('删除',true)}`,{submit:async()=>{await flush();await store.remove(id);S.docs=S.docs.filter(x=>x.id!==id);S.tabs=S.tabs.filter(x=>x!==id);history.delete(id);closeModal();if(S.active===id||!S.active)renderLibrary();toast('笔记已删除');markExchangeDeleted(id);}});}
 
 async function openDoc(id){
@@ -766,8 +765,8 @@ async function importBackup(file,opts={}){
  const annotations=p.annotations.map(a=>checkAnnotation(a,p));
  if(p.infinite&&p.sourceIndex!==null)throw new Error('无限画布不能引用 PDF 页面');
  return {...restoreStyle(p),id:uid(),infinite:!!p.infinite,reading:p.reading?validateReading(p.reading):undefined,timeCanvas:!!p.timeCanvas,nextFloorNumber:Number.isSafeInteger(p.nextFloorNumber)&&p.nextFloorNumber>0&&p.nextFloorNumber<1e9?p.nextFloorNumber:undefined,canvasCreatedAt:p.timeCanvas&&numeric(p.canvasCreatedAt,0,8e15)?p.canvasCreatedAt:Date.now(),comments:validateComments(p.comments,new Map(p.annotations.map((a,i)=>[a.id,annotations[i].id]))),sourceIndex:p.sourceIndex,width:p.width,height:p.height,template:['blank','ruled','grid','dot','guide'].includes(p.template)?p.template:'blank',guide:numeric(p.guide,0,2)?p.guide:0,title:typeof p.title==='string'?p.title.slice(0,120):undefined,spacing:SPACINGS.includes(p.spacing)?p.spacing:undefined,margin:p.margin===true||undefined,annotations,bookmark:!!p.bookmark,ext:extOf(p)};});
- if(sync&&typeof raw.folder==='string'&&raw.folder&&raw.folder.length<=40&&!S.folders.includes(raw.folder)){S.folders.push(raw.folder);await store.setSetting('folders',S.folders);}
- const d={id:sync&&typeof raw.id==='string'&&/^[\w-]{8,64}$/.test(raw.id)?raw.id:uid(),title:raw.title.slice(0,160),kind:pages.some(p=>p.sourceIndex!==null)?'pdf':pages.some(p=>p.reading)?'ebook':raw.kind==='discussion'?'discussion':'notebook',format:typeof raw.format==='string'?raw.format.slice(0,16):undefined,canvasType:raw.kind==='discussion'?'discussion':raw.kind==='notebook'&&typeof raw.canvasType==='string'&&/^[a-z][\w-]{0,40}$/.test(raw.canvasType)&&raw.canvasType!=='discussion'?raw.canvasType:pages.some(p=>p.timeCanvas)?'time':'plain',color:['olive','sand','blue','pink'].includes(raw.color)?raw.color:'olive',folder:S.folders.includes(raw.folder)?raw.folder:'',favorite:!!raw.favorite,createdAt:(sync||raw.kind==='discussion')&&numeric(raw.createdAt,0,8e15)?raw.createdAt:Date.now(),updatedAt:sync&&numeric(raw.updatedAt,0,8e15)?raw.updatedAt:Date.now(),lastPage:0,pages};
+ if(sync&&typeof raw.folder==='string'&&raw.folder&&raw.folder.length<=420&&!S.folders.includes(raw.folder)){S.folders=expanded([...S.folders,raw.folder],[]);await store.setSetting('folders',S.folders);}
+ const d={id:sync&&typeof raw.id==='string'&&/^[\w-]{8,64}$/.test(raw.id)?raw.id:uid(),title:raw.title.slice(0,160),kind:pages.some(p=>p.sourceIndex!==null)?'pdf':pages.some(p=>p.reading)?'ebook':raw.kind==='discussion'?'discussion':'notebook',format:typeof raw.format==='string'?raw.format.slice(0,16):undefined,canvasType:raw.kind==='discussion'?'discussion':raw.kind==='notebook'&&typeof raw.canvasType==='string'&&/^[a-z][\w-]{0,40}$/.test(raw.canvasType)&&raw.canvasType!=='discussion'?raw.canvasType:pages.some(p=>p.timeCanvas)?'time':'plain',color:['olive','sand','blue','pink'].includes(raw.color)?raw.color:'olive',folder:!sync?currentFolder():S.folders.includes(raw.folder)?raw.folder:'',favorite:!!raw.favorite,createdAt:(sync||raw.kind==='discussion')&&numeric(raw.createdAt,0,8e15)?raw.createdAt:Date.now(),updatedAt:sync&&numeric(raw.updatedAt,0,8e15)?raw.updatedAt:Date.now(),lastPage:0,pages};
  if(d.kind==='discussion')ensureDiscussionFloors(d.pages[0]);
  const reuse=sync&&opts.keepBinary&&S.docs.some(x=>x.id===d.id);
  let bytes,pdf;if(pages.some(p=>p.sourceIndex!==null)&&!reuse){bytes=await source?.();if(!bytes)throw new Error(typeof data.sourceFile==='string'?`这是「${data.sourceFile}」的批注文件，请把它和原文件一起选择导入，或放进笔记库文件夹。`:'备份缺少原始 PDF。');if(!sync){({pdf}=await readPdf(bytes,passwordPrompt));for(const p of pages){if(p.sourceIndex===null)continue;if(p.sourceIndex>=pdf.numPages){await pdf.destroy();throw new Error('备份页面与原始 PDF 不匹配。');}const v=(await pdf.getPage(p.sourceIndex+1)).getViewport({scale:1});if(Math.abs(v.width-p.width)>1||Math.abs(v.height-p.height)>1){await pdf.destroy();throw new Error('备份页面尺寸不匹配。');}}}}
@@ -798,7 +797,7 @@ async function newDiscussion(initial={}){
 }
 function renderDiscussion(){
  extUnmount();const d=doc();S.commentsOpen=true;queueMicrotask(placeToolbar);
- view.innerHTML=`<main class="editor discussion-app">${titlebar(['discussion-home','返回帖子列表'],`<button class="icon-btn" data-action="undo" title="撤销 (Ctrl Z)" aria-label="撤销">${icon('undo')}</button><button class="icon-btn" data-action="redo" title="重做 (Ctrl Shift Z)" aria-label="重做">${icon('redo')}</button><button class="icon-btn" data-action="discussion-backup" title="导出 .inknote 备份 (Ctrl Shift E)" aria-label="导出备份">${icon('download')}</button><button class="btn primary" data-action="new-discussion">${icon('plus')}<span class="btn-label">新建帖子</span></button>`)}
+ view.innerHTML=`<main class="editor discussion-app">${titlebar(['discussion-home','返回文档'],`<button class="icon-btn" data-action="undo" title="撤销 (Ctrl Z)" aria-label="撤销">${icon('undo')}</button><button class="icon-btn" data-action="redo" title="重做 (Ctrl Shift Z)" aria-label="重做">${icon('redo')}</button><button class="icon-btn" data-action="discussion-backup" title="导出 .inknote 备份 (Ctrl Shift E)" aria-label="导出备份">${icon('download')}</button><button class="btn primary" data-action="new-discussion">${icon('plus')}<span class="btn-label">新建帖子</span></button>`)}
  <div class="discussion-scroll" id="discussion-scroll"><div class="discussion-column">
   <div class="discussion-intro"><div class="post-kicker"><span class="kicker-icon">${icon('post')}</span><span>帖子</span><span aria-hidden="true">·</span><time datetime="${new Date(d.createdAt).toISOString()}">创建于 ${E(formatTimestamp(d.createdAt))}</time>${d.folder?`<span aria-hidden="true">·</span><span>${E(d.folder)}</span>`:''}</div>
    <h1 data-action="rename" tabindex="0" role="button" title="点击重命名">${E(d.title)}</h1>
@@ -1211,7 +1210,7 @@ const SOURCE_EXT=new Set(['pdf','epub','txt','md','fb2','html','htm','cbz','mobi
 const SYSTEM_DIR=/^(\$recycle\.bin|system volume information|recycler|found\.\d+)$/i;
 const isNoteFile=n=>/\.inknote$/i.test(n);
 const baseOfPath=p=>p.split('/').pop();
-const dirOfPath=p=>p.includes('/')?p.split('/')[0]:'';
+const dirOfPath=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
 const extOfName=n=>{const b=baseOfPath(n);return b.includes('.')?b.split('.').pop().toLowerCase():'';};
 const stemOf=n=>{const b=baseOfPath(n),i=b.lastIndexOf('.');return i>0?b.slice(0,i):b;};
 const samePath=(a,b)=>!!a&&!!b&&a.toLowerCase()===b.toLowerCase();
@@ -1219,7 +1218,7 @@ const stampOf=f=>f.size+':'+f.mtime;
 const sizeText=n=>n>=1073741824?(n/1073741824).toFixed(1)+' GB':Math.max(1,Math.round(n/1048576))+' MB';
 // A file or folder name Windows accepts: no reserved characters or device names, no leading dot, no trailing dot or space.
 function seg(s,max=100){let v=String(s||'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/^[.\s]+/,'').slice(0,max).replace(/[.\s]+$/,'');if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(v))v+='_';return v||'未命名';}
-const dirOfFolder=f=>f?seg(f,60):'';
+const dirOfFolder=f=>f?f.split('/').map(part=>seg(part,200)).join('/'):'';
 const folderOfDir=dir=>!dir?'':S.folders.find(f=>samePath(dirOfFolder(f),dir))??dir;
 const shortId=id=>String(id).replace(/[^\w-]/g,'').slice(0,8);
 const noteName=d=>{const dir=dirOfFolder(d.folder);return (dir?dir+'/':'')+seg(d.title,80)+'-'+shortId(d.id)+'.inknote';};
@@ -1230,7 +1229,7 @@ const mirrored=d=>!(d.sample&&d.sample===d.updatedAt); // untouched sample notes
 async function exchangeState(){
  if(!EXCHANGE.state){
   const s=await store.setting('exchangeState'),o=s&&typeof s==='object'?s:{},obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
-  EXCHANGE.state={map:obj(o.map),lastExport:o.lastExport||0,lastImport:o.lastImport||0,lastSync:o.lastSync||0,auto:o.auto!==false,folder:typeof o.folder==='string'?o.folder:null,dirs:Array.isArray(o.dirs)?o.dirs:[],ignore:obj(o.ignore),ignoreDirs:Array.isArray(o.ignoreDirs)?o.ignoreDirs:[],failed:obj(o.failed),gone:Array.isArray(o.gone)?o.gone:[]};
+  EXCHANGE.state={map:obj(o.map),lastExport:o.lastExport||0,lastImport:o.lastImport||0,lastSync:o.lastSync||0,auto:o.auto!==false,folder:typeof o.folder==='string'?o.folder:null,dirs:Array.isArray(o.dirs)?o.dirs:[],ignore:obj(o.ignore),retired:o.retired||[],ignoreDirs:Array.isArray(o.ignoreDirs)?o.ignoreDirs:[],failed:obj(o.failed),gone:Array.isArray(o.gone)?o.gone:[]};
  }
  return EXCHANGE.state;
 }
@@ -1240,7 +1239,7 @@ function adoptFolder(st,folder){
  if(st.folder===folder)return;
  if(st.folder!==null){
   for(const [id,e] of Object.entries(st.map)){if(e.deleted){delete st.map[id];continue;}for(const k of ['file','fileStamp','side','sideStamp','src','srcStamp','srcSize'])delete e[k];}
-  st.dirs=[];st.ignore={};st.ignoreDirs=[];st.failed={};st.gone=[];
+  st.dirs=[];st.retired=[];st.ignore={};st.ignoreDirs=[];st.failed={};st.gone=[];
  }
  st.folder=folder;EXCHANGE.seen.clear();EXCHANGE.meta.clear();
 }
@@ -1311,7 +1310,7 @@ const ignoredDir=(st,name)=>{const d=dirOfPath(name);return !!d&&st.ignoreDirs.s
 // Folder → 墨页: new sub-folders, new or changed files, files moved or renamed in Explorer.
 async function pullLibrary(st,scan,c){
  const now=Date.now(),ix=scanIndex(scan);let foldersChanged=false;
- const dirs=scan.folders.filter(n=>!SYSTEM_DIR.test(n)&&!st.ignoreDirs.some(x=>samePath(x,n)));
+ const dirs=scan.folders.filter(n=>!SYSTEM_DIR.test(n)&&!st.retired.includes(n)&&!st.ignoreDirs.some(x=>samePath(x,n)));
  for(const n of dirs)if(!S.folders.some(f=>samePath(dirOfFolder(f),n))){S.folders.push(n);foldersChanged=true;c.folders++;}
  // .inknote files, grouped by note id
  let known=knownPaths(st);const byId=new Map();
@@ -1388,9 +1387,9 @@ async function pullLibrary(st,scan,c){
  }
  st.gone.push(...goneNow);c.gone+=goneNow.length;
  // sub-folders deleted or renamed in Explorer → the sidebar folder goes too, once nothing is left in it
- for(const n of st.dirs){
+ for(const n of [...st.dirs].sort((a,b)=>b.length-a.length)){
   if(dirs.some(x=>samePath(x,n)))continue;const f=S.folders.find(x=>samePath(dirOfFolder(x),n));if(!f)continue;
-  if(S.docs.some(d=>d.folder===f&&mirrored(d)&&!st.map[d.id]?.deleted&&!st.gone.some(g=>g.id===d.id)))continue; // (untouched samples do not keep it)
+  if(S.folders.some(x=>parentOf(x)===f)||S.docs.some(d=>d.folder===f))continue;
   S.folders=S.folders.filter(x=>x!==f);if(S.view==='folder:'+f)S.view='all';foldersChanged=true;c.folders++;
  }
  if(foldersChanged)await store.setSetting('folders',S.folders);
@@ -1499,14 +1498,17 @@ async function pushLibrary(st,scan,c){
  for(const [id,e] of Object.entries(st.map))if(e.removed&&![e.file,e.side,e.src].some(p=>ix.has(p)))st.map[id]={deleted:true,removed:true};
  for(const k of Object.keys(st.failed))if(!ix.has(k))delete st.failed[k];
  for(const k of Object.keys(st.ignore))if(!ix.has(k))delete st.ignore[k];
- st.dirs=[...new Set([...scan.folders.filter(n=>!SYSTEM_DIR.test(n)&&!st.ignoreDirs.some(x=>samePath(x,n))),...S.folders.map(dirOfFolder).filter(Boolean)])];
+ for(const name of [...st.retired].sort((a,b)=>b.length-a.length)){
+  if(await xcall('exchange:prune',{folder:name}).catch(()=>false))st.retired=st.retired.filter(n=>n!==name);
+ }
+ st.dirs=[...new Set([...scan.folders.filter(n=>!SYSTEM_DIR.test(n)&&!st.retired.includes(n)&&!st.ignoreDirs.some(x=>samePath(x,n))),...S.folders.map(dirOfFolder).filter(Boolean)])];
 }
 // One round: folder → 墨页, then 墨页 → folder. Runs a moment after saving, when 墨页 comes back to the front, when
 // something changes in the folder, at start-up, and from the dialog.
 async function syncLibrary({reason='manual'}={}){
  if(!exchangeDesktop()||closing)return;
  const manual=reason==='manual';
- if(EXCHANGE.busy||importing){EXCHANGE.again=true;if(manual){EXCHANGE.againManual=true;toast('正在同步，请稍候');}return;}
+ if(folderBusy||EXCHANGE.busy||importing){EXCHANGE.again=true;if(manual){EXCHANGE.againManual=true;toast('正在同步，请稍候');}return;}
  EXCHANGE.busy=true; // claimed before the first await, so two rounds never interleave
  const c={added:0,updated:0,moved:0,copies:0,folders:0,written:0,removed:0,failed:0,busy:0,gone:0,errors:[]};let started=false,ok=false;
  try{
@@ -1596,7 +1598,7 @@ async function exportAll(){
 }
 // sources: [{name, blob:()=>Promise<Blob>}] the user picked (.inknote files, or a ZIP of them).
 async function mergeImport(sources,{explicit=false}={}){
- if(EXCHANGE.busy||importing){toast('正在处理，请稍候');return;}
+ if(folderBusy||EXCHANGE.busy||importing){toast('正在处理，请稍候');return;}
  const st=await exchangeState();finishText();await flush();EXCHANGE.busy=true;
  const open=new Set([S.active,S.split?.id].filter(Boolean)),c={added:0,updated:0,same:0,older:0,copies:0,deleted:0,busy:0,failed:0};
  const expand=async s=>{const blob=await s.blob();if(!await isZip(blob))return [{name:s.name,blob}];const z=await readZip(blob);if(z.has('inknote.json'))return [{name:s.name,blob}];
@@ -1642,7 +1644,7 @@ async function exchangeDialog(){
   <button type="button" id="x-choose">${icon('folder')}<span>${f?'更换文件夹':'选择笔记库文件夹'}<small>可以选网盘的同步文件夹（OneDrive、百度网盘等），或 U 盘里的文件夹</small></span></button>
   <button type="button" id="x-pick">${icon('file')}<span>从文件导入…<small>选一个或多个 .inknote 文件，或导出的 .zip 压缩包</small></span></button></div>
   <details class="exchange-help"><summary>文件夹里是什么样子？</summary><ul>
-   <li>每个子文件夹对应侧边栏的一个文件夹，直接放在最外面的是「未分类」。新建子文件夹，侧边栏里就会多一个文件夹。</li>
+   <li>每个子文件夹对应侧边栏的一个文件夹，直接放在最外面的是「我的文档」。新建子文件夹，侧边栏里就会多一个文件夹。</li>
    <li>导入的 PDF、电子书就是原来的文件；旁边同名的「….pdf.inknote」保存你的批注，两个放在一起。</li>
    <li>手写笔记、帖子保存为「标题-编号.inknote」。</li>
    <li>把 PDF、电子书复制到某个子文件夹里，就会导入到侧边栏对应的文件夹。在子文件夹之间移动文件，笔记也跟着移动。</li>
@@ -1695,7 +1697,7 @@ const pluginServices={
  appVersion:APP_VERSION,icon:(n,c)=>icon(n,c),escape:s=>E(s),toast,dialog,closeModal,ask,actions,run,menu:pluginMenu,
  refreshLibrary:()=>{if(pluginsReady&&!S.active&&$('.gx-main'))renderLibrary();},
  createNotebook:async(o={})=>{const ct=P.canvasType(o.canvasType||'plain');if(!ct)throw new Error('没有这种画布类型：'+o.canvasType);const mode=ct.paperModes.includes(o.mode)?o.mode:ct.paperModes[0],template=['blank','ruled','grid','dot'].includes(o.template)?o.template:ct.defaultTemplate,title=String(o.title||'未命名笔记').slice(0,100);
-  const d={id:uid(),title,kind:'notebook',canvasType:ct.id,color:TONES.includes(o.color)?o.color:'olive',folder:S.folders.includes(o.folder)?o.folder:'',createdAt:Date.now(),updatedAt:Date.now(),pages:[makeCanvasPage(template,mode==='infinite',ct.id,{spacing:o.spacing||'standard',title:DEFAULT_TITLES.includes(title)?'':title})],lastPage:0};await store.save(d);S.docs.push(d);return d;},
+  const d={id:uid(),title,kind:'notebook',canvasType:ct.id,color:TONES.includes(o.color)?o.color:'olive',folder:S.folders.includes(o.folder)?o.folder:currentFolder(),createdAt:Date.now(),updatedAt:Date.now(),pages:[makeCanvasPage(template,mode==='infinite',ct.id,{spacing:o.spacing||'standard',title:DEFAULT_TITLES.includes(title)?'':title})],lastPage:0};await store.save(d);S.docs.push(d);return d;},
  newNotebookDialog:o=>newNotebook(o.canvasType),pickFiles:()=>$('#file-input').click(),
  importPdf:f=>importPdf(f),importEbook:f=>importEbook(f),newPost:()=>newDiscussion(),uid,
  docs:{all:()=>S.docs.slice(),get:id=>S.docs.find(d=>d.id===id),
@@ -1790,14 +1792,50 @@ async function pluginGuide(){
  $('#guide-copy').onclick=()=>{const ok=copyText(md);toast(ok?'已复制。把它和你的需求一起发给 AI，它就知道新模块要遵守哪些约定':'复制没有成功，请打开开发包文件夹复制文件',!ok);};
  $('#guide-folder')?.addEventListener('click',()=>run(()=>pcall('plugins:open-sdk')));
 }
+let folderBusy=false;
+const currentFolder=()=>S.view.startsWith('folder:')?S.view.slice(7):'';
+const folderView=p=>p?'folder:'+p:'all';
+async function changeFolder(source,parent,name){
+ if(folderBusy||EXCHANGE.busy){toast('正在同步，请稍后重试');return;}
+ folderBusy=true;
+ try{
+  await flush();
+  const state=await exchangeState();
+  const target=name===null?null:destination(S.folders,parent,name,source);
+  const {folders,map}=source?relocate(S.folders,source,target):{folders:[...S.folders,target],map:x=>x};
+  const edits=S.docs.filter(d=>map(d.folder)!==d.folder).map(d=>({...d,folder:map(d.folder)}));
+  const active=new Set(folders.map(dirOfFolder));
+  const retired=state.folder?[...new Set([...state.retired,...S.folders.map(dirOfFolder)])].filter(n=>!active.has(n)):[];
+  await saveFolders(folders,edits,{...state,retired});
+  for(const d of edits)S.docs.find(old=>old.id===d.id).folder=d.folder;
+  S.folders=folders;state.retired=retired;
+  S.view=folderView(source?map(currentFolder()):target);
+  S.folded.clear();S.query='';if(modal.open)closeModal();renderLibrary();
+ }finally{folderBusy=false;scheduleSync('folders',600);}
+}
+async function addFolder(parent){
+ const n=await ask('新建文件夹','位置 · '+(parent||'我的文档'),'',{ok:'创建'});
+ if(n)await changeFolder('',parent,n);
+}
+function folderMenu(path){
+ const parent=parentOf(path);
+ dialog(leaf(path),`<div class="menu-choices"><button type="button" id="subfolder">新建子文件夹</button>
+ <button type="button" id="edit-folder">重命名或移动</button><button type="button" id="remove-folder">删除文件夹</button></div>`,{subtitle:path});
+ $('#subfolder').onclick=()=>run(()=>addFolder(path));
+ $('#edit-folder').onclick=()=>dialog('重命名或移动',`<label>文件夹名称<input class="field-input" name="name" value="${E(leaf(path))}" required maxlength="100"></label>
+ <label>上级文件夹<select class="field-input" name="parent">${['',...S.folders].filter(p=>!within(p,path)).map(p=>`<option value="${E(p)}" ${p===parent?'selected':''}>${E(p||'我的文档')}</option>`).join('')}</select></label>${actions()}`,{submit:f=>changeFolder(path,f.get('parent'),f.get('name'))});
+ $('#remove-folder').onclick=()=>dialog('删除「'+leaf(path)+'」？',`<p>里面的笔记和子文件夹将移到「${E(parent||'我的文档')}」。同名文件夹会自动加上序号。</p>${actions('删除文件夹',true)}`,{submit:()=>changeFolder(path,parent,null)});
+}
 const handlers={
  'nav-open':()=>app.classList.add('nav-open'),'nav-close':()=>app.classList.remove('nav-open'),
- 'view':b=>{S.view=b.dataset.value;S.query='';renderLibrary();},
+ 'view':b=>{S.view=b.dataset.value;S.folded.delete(currentFolder());S.query='';renderLibrary();},
  'layout':b=>{S.list=b.dataset.value==='list';renderLibrary();},
  'open':b=>openDoc(b.dataset.id), 'tab':b=>openDoc(b.dataset.id),
  'close-tab':async b=>{const id=b.dataset.id,idx=S.tabs.indexOf(id);S.tabs=S.tabs.filter(x=>x!==id);if(id===S.active){const next=S.tabs[Math.min(idx,S.tabs.length-1)];if(next)await openDoc(next);else await goHome();}else refreshTitle();},
- 'discussion-home':async()=>{S.view='discussion';await goHome();},'home':goHome,'new-discussion':newDiscussion,'new-discussion-thread':newDiscussionThread,'discussion-backup':()=>exportBackup(doc()), 'new':b=>newNotebook(b.dataset.value), 'gx-sidebar':()=>view.classList.toggle('gx-compact'),'new-chooser':newChooser,'theme':themeDialog, 'import':()=>$('#file-input').click(),
- 'new-folder':async()=>{const f=await ask('新建文件夹','文件夹名称','',{ok:'创建'});if(!f)return;if(S.folders.includes(f)){toast('这个文件夹已经存在');return;}S.folders.push(f);await store.setSetting('folders',S.folders);renderLibrary();},
+ 'discussion-home':async()=>{await goHome();},'home':goHome,'new-discussion':newDiscussion,'new-discussion-thread':newDiscussionThread,'discussion-backup':()=>exportBackup(doc()), 'new':b=>newNotebook(b.dataset.value), 'gx-sidebar':()=>view.classList.toggle('gx-compact'),'new-chooser':newChooser,'theme':themeDialog, 'import':()=>$('#file-input').click(),
+ 'new-folder':()=>addFolder(currentFolder()),
+ 'folder-menu':b=>folderMenu(b.dataset.value),
+ 'folder-fold':b=>{const p=b.dataset.value;S.folded.has(p)?S.folded.delete(p):S.folded.add(p);renderLibrary();},
  'guide':async()=>{let d=S.docs.find(x=>x.guide);if(!d){d=makeGuide();await store.save(d);S.docs.push(d);}await openDoc(d.id);},
  'doc-menu':b=>showDocMenu(b.dataset.id),'rename':()=>renameDoc(),'settings':settings,'help':showHelp,'plugins':()=>pluginManager(),'plugin-tile':b=>{const i=b.dataset.id.indexOf(':'),t=P.tiles().find(x=>x.pluginId===b.dataset.id.slice(0,i)&&x.id===b.dataset.id.slice(i+1));return t?.run();},'plugin-newcard':b=>P.categories().find(x=>x.id===b.dataset.id)?.newCard?.run(),
  'tool':b=>{finishText();if(b.dataset.value==='comment'&&S.selection.size){const box=selectionBounds();startThreadAt({x:box.x+box.w+16,y:Math.max(12,box.y)},[...S.selection]);}S.tool=b.dataset.value;S.selection.clear();refreshTools();drawInk();},
@@ -1869,12 +1907,12 @@ let lastPointer=null;window.addEventListener('pointermove',e=>{lastPointer={clie
 function lastCanvasPoint(){const ws=$('#workspace');if(!lastPointer||!ws||!page())return null;const r=ws.getBoundingClientRect();if(lastPointer.clientX<r.left||lastPointer.clientX>r.right||lastPointer.clientY<r.top||lastPointer.clientY>r.bottom)return null;const q=point(lastPointer);if(!page().infinite&&(q.x<0||q.y<0||q.x>page().width-40||q.y>page().height-20))return null;return q;}
 window.addEventListener('beforeunload',e=>{finishText();if(!closing&&(pending.size||saving)){void flush();e.preventDefault();e.returnValue='';}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')run(flush);});
-function makeGuide(){return{id:uid(),title:'把想法，写下来',kind:'notebook',color:'olive',guide:true,folder:'个人',createdAt:Date.now(),updatedAt:Date.now(),favorite:true,lastPage:0,pages:[0,1,2].map(i=>({...newPage('guide'),guide:i}))};}
+function makeGuide(){return{id:uid(),title:'把想法，写下来',kind:'notebook',color:'olive',guide:true,folder:'',createdAt:Date.now(),updatedAt:Date.now(),favorite:true,lastPage:0,pages:[0,1,2].map(i=>({...newPage('guide'),guide:i}))};}
 async function loadToolSettings(){const sm=await store.setting('scrollMode');if(sm==='single'||sm==='continuous')S.scrollMode=sm;const dock=await store.setting('toolbarDock');if(DOCKS.includes(dock))S.toolbarDock=dock;const mode=await store.setting('eraserMode');if(mode==='partial'||mode==='stroke')S.eraserMode=mode;const r=+await store.setting('splitRatio');if(r>=.25&&r<=.75)S.splitRatio=r;}
 // The right-hand split pane is this same page in an iframe, opened with ?pane=split&doc=ID.
 async function initEmbedded(){
  document.body.classList.add('embedded');try{if(window.parent.desktop)document.body.classList.add('caption-space');}catch{}
- try{S.docs=await store.all();S.folders=await store.setting('folders')||S.folders;S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
+ try{S.docs=await store.all();S.folders=expanded(await store.setting('folders')||[],S.docs);S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
   window.__inknoteEmbed={docId:EMBED_DOC,flush:async()=>{finishText();await flush();},theme:t=>useTheme(t,false),applyTools:st=>applyTools(st),globalTools:on=>document.body.classList.toggle('global-tools',!!on)};
   await loadPlugins();
   if(!S.docs.some(d=>d.id===EMBED_DOC))throw new Error('这本笔记已不存在。');
@@ -1888,9 +1926,9 @@ async function init(){
  if(EMBED)return initEmbedded();
  window.__inknoteHost={toolsChanged:st=>applyTools(st),toolState:()=>toolState(),hasToolbar:()=>!!document.querySelector('.toolbar.global'),download:(bytes,name,mime)=>download(bytes,name,mime),closeSplit:()=>run(closeSplit),swapSplit:()=>run(swapSplit),docSaved:id=>{scheduleSync('save',3000);return run(()=>reloadDoc(id));},toast:(m,e)=>toast(m,e)};
  view.innerHTML='<div class="boot"><img class="brand-logo boot-logo" src="icon.svg" alt="" aria-hidden="true"><p>正在打开墨页…</p></div>';
- try{S.docs=await store.all();S.folders=await store.setting('folders')||S.folders;S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
+ try{S.docs=await store.all();S.folders=expanded(await store.setting('folders')||[],S.docs);S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
   await loadPlugins();
-  if(!await store.setting('initialized')){const guide=makeGuide(),learning={id:uid(),title:'每周学习计划',kind:'notebook',color:'sand',folder:'学习',createdAt:Date.now(),updatedAt:Date.now()-300000,lastPage:0,pages:[makeCanvasPage('ruled',false,'plain',{title:'每周学习计划'}),makeCanvasPage('ruled',false,'plain')]},ideas={id:uid(),title:'灵感与随记',kind:'notebook',color:'blue',folder:'个人',createdAt:Date.now(),updatedAt:Date.now()-3600000,lastPage:0,pages:[makeCanvasPage('dot',false,'plain',{title:'灵感与随记'})]};
+  if(!await store.setting('initialized')){const guide=makeGuide(),learning={id:uid(),title:'每周学习计划',kind:'notebook',color:'sand',folder:'',createdAt:Date.now(),updatedAt:Date.now()-300000,lastPage:0,pages:[makeCanvasPage('ruled',false,'plain',{title:'每周学习计划'}),makeCanvasPage('ruled',false,'plain')]},ideas={id:uid(),title:'灵感与随记',kind:'notebook',color:'blue',folder:'',createdAt:Date.now(),updatedAt:Date.now()-3600000,lastPage:0,pages:[makeCanvasPage('dot',false,'plain',{title:'灵感与随记'})]};
     learning.pages[0].annotations=[{id:uid(),type:'text',x:52,y:106,size:14,w:400,h:140,color:'#5f5a68',text:'这一周，给自己一点专注的时间。\n\n周一 / 阅读并整理一份课件\n\n周三 / 写下三个值得追问的问题\n\n周五 / 回顾本周的收获与想法'}];
     ideas.pages[0].annotations=[{id:uid(),type:'text',x:44,y:104,size:24,w:400,h:36,color:'#4f6b76',text:'好想法，值得被记住。'},{id:uid(),type:'text',x:46,y:150,size:13,w:400,h:40,color:'#7c8d92',text:'给突然出现的灵感，留一个位置。'}];
     for(const d of [guide,learning,ideas]){d.sample=d.updatedAt;await store.save(d);S.docs.push(d);}await store.setSetting('initialized',true);

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' file:">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233950;background:#e7edf5;font:14px system-ui;display:flex;flex-direction:column;height:100vh}
+header,nav,footer,aside,section{display:flex;align-items:center;gap:4px;background:white;padding:4px;overflow:auto;flex:none}
+button,input,textarea{font:inherit;border:0;border-radius:9px;background:transparent;color:#165897;padding:9px;white-space:nowrap}
+button{min-height:38px;touch-action:manipulation}button[aria-pressed=true],button:active,#ok{background:#1766c4;color:white}
+header{border-bottom:1px solid #dbe5ef}input[type=color]{padding:3px;min-width:34px;height:34px}
+main{flex:auto;display:flex;min-height:0}section{background:transparent;flex:1;display:block;padding:8px;min-width:0}
+canvas{width:100%;display:block;background:white;box-shadow:0 2px 6px #27354622;touch-action:none}
+aside{flex-direction:column;width:76px;border-top:1px solid #eee}
+#layers{flex-direction:column;overflow:auto;max-width:100%}#layers button{width:100%}
+#layers,#templates{display:flex;gap:4px;touch-action:none;user-select:none;overflow:auto}
+#layers button,#templates button{text-overflow:ellipsis;overflow:hidden;flex:none;max-width:130px}
+#templates{flex:1}#layers{flex:1;width:100%}
+footer{min-height:43px}small{margin:auto 6px;color:#516784;white-space:nowrap}
+dialog{width:min(88%,375px);border:none;padding:16px;border-radius:18px;color:inherit}dialog::backdrop{background:#14283b55}
+textarea{display:block;background:#eef3f9;width:100%;font-size:16px;margin:12px 0}h3{margin:4px}form{text-align:right}
+#tip{position:fixed;bottom:58px;left:12px;max-width:86%;background:#18395c;color:white;border-radius:14px;padding:10px;pointer-events:none}
+</style>
+<header><button data-tool="pen" aria-pressed="true">书写</button><input id="color" type="color" value="#193c72"><button data-tool="erase">擦除</button><button data-tool="text">文字</button><button id="undo">撤销</button><button id="redo">重做</button><button id="zoom">放大</button></header>
+<nav><div id="templates"></div><button id="newT">＋模板</button><button id="fork">分叉</button></nav>
+<main><section><canvas id="ink" width="1190" height="1684"></canvas></section>
+<aside><button id="newL">＋图层</button><div id="layers"></div><button id="lock">锁定</button><button id="merge">合并</button></aside></main>
+<footer><button id="editT">管理模板</button><button id="editL">管理图层</button><small id="status">滑动切换</small></footer>
+<dialog><h3></h3><form method="dialog"><textarea maxlength="2000"></textarea><div id="moves"><button value="del">删除</button><button value="up">前移</button><button value="down">后移</button></div><button value="cancel">取消</button><button value="save" id="ok">保存</button></form></dialog>
+<div id="tip" hidden></div><script src="matrix-engine.js"></script><script src="matrix-editor.js"></script></html>

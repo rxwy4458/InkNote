@@ -1,3 +1,4 @@
+import {leaf,ancestors,parentOf,within} from './folders.mjs';
 import {escapeHTML as E} from './core.mjs';
 import {icon} from './icons.mjs';
 
@@ -35,19 +36,36 @@ function entry(d,detail,kind,relative){
 export function library({state:s,items,matches,nav,inView,title,typeInfo,relative}){
  const row=([id,ic,name])=>`<button data-action="view" data-value="${E(id)}" aria-current="${s.view===id?'page':'false'}">${glyph(symbol[id]||ic)}<span>${E(name)}</span><small>${s.docs.filter(d=>inView(d,id)).length||''}</small></button>`;
  const option=(v,n)=>'<option value="'+v+'" '+(s.sort===v?'selected':'')+'>'+n+'</option>';
- return `<aside class="gx-nav"><div class="gx-logo drag">${glyph('edit')}<b>InkNote</b></div>
- <nav>${nav.slice(0,3).map(row).join('')}<h4>分类</h4>${nav.slice(3).map(row).join('')}
- <h4>文件夹 ${btn('new-folder','plus','新建文件夹')}</h4>${s.folders.map(n=>row(['folder:'+n,'folder',n])).join('')}</nav>
+ const current=s.view.startsWith('folder:')?s.view.slice(7):'';
+ const children=new Map();
+ for(const path of s.folders){
+  const parent=parentOf(path);
+  if(!children.has(parent))children.set(parent,[]);
+  children.get(parent).push(path);
+ }
+ const tree=(parent,depth=0)=>(children.get(parent)||[]).map(path=>{
+  const open=!s.folded.has(path);
+  return `<div class="gx-branch" style="padding-left:${Math.min(depth,6)*10}px">
+   ${children.has(path)?btn('folder-fold','down',open?'折叠':'展开',path):'<i></i>'}
+   ${row(['folder:'+path,'folder',leaf(path)])}${btn('folder-menu','more',leaf(path)+' 的操作',path)}
+   </div>${open?tree(path,depth+1):''}`;
+ }).join('');
+ const crumb=path=>`<button data-action="view" data-value="${path?'folder:'+E(path):'all'}">${E(leaf(path)||'我的文档')}</button>`;
+ const subfolders=s.query||(!current&&s.view!=='all')?[]:children.get(current)||[];
+ return `<aside class="gx-nav"><div class="gx-logo drag"><img width="30" height="30" src="icon.svg" alt=""><b>InkNote</b></div>
+ <nav>${nav.map(row).join('')}
+ <h4>文件夹 ${btn('new-folder','plus',current?'新建子文件夹':'新建文件夹')}</h4>${tree('')}</nav>
  <footer><button id="exchange-status" data-action="exchange">${glyph('folder')}<span class="exchange-text">笔记库文件夹</span></button>
  <button data-action="settings">${glyph('settings')}偏好设置</button></footer></aside>
  <main class="gx-main"><header class="gx-head drag">${btn('gx-sidebar','sidebar','切换侧栏')}<b>文档</b>
  <label>${glyph('search')}<input type="search" id="library-search" placeholder="搜索文档" aria-label="搜索文档" value="${E(s.query)}"></label>
  ${btn('theme','palette','配色与外观')}${btn('help','help','帮助')}${btn('settings','gear','设置')}</header>
- <section class="gx-scroll"><div class="gx-heading"><h1>${E(s.query?'搜索结果':s.view==='all'?'我的文档':title)}</h1>
+ <section class="gx-scroll">${current?`<div class="gx-crumbs">${['',...ancestors(current)].map(crumb).join(' › ')}${btn('folder-menu','more','当前文件夹操作',current)}</div>`:''}<div class="gx-heading"><h1>${E(s.query?'搜索结果':s.view==='all'?'我的文档':current?leaf(current):title)}</h1>
  <select id="sort-select" aria-label="排序方式">${option('updated','最近编辑')}${option('created','创建时间')}${option('title','名称')}</select>
  <div class="gx-segment" data-list="${s.list}">${btn('layout','grid','网格','grid')}${btn('layout','list','列表','list')}</div></div>
  <div id="documents" class="gx-books ${s.list?'gx-list':''}">
  ${s.query?'':'<button class="gx-new" data-action="new-chooser"><span>'+glyph('plus')+'</span>新建</button>'}
+ ${subfolders.map(p=>`<div class="gx-directory"><button data-action="view" data-value="folder:${E(p)}">${glyph('folder')}<strong>${E(leaf(p))}</strong></button>${btn('folder-menu','more','管理文件夹',p)}</div>`).join('')}
  ${items.map(d=>entry(d,matches.get(d.id),typeInfo(d),relative)).join('')}
  ${!items.length&&s.query?'<p>没有找到匹配的文档</p>':''}</div></section></main>`;
 }

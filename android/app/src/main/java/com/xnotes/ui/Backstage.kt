@@ -161,7 +161,7 @@ import kotlin.math.roundToInt
 enum class BackstageView { HOME, PREFERENCES, ABOUT, TRASH }
 
 /** Whether the Home explorer is awaiting a new file/folder name. */
-private enum class CreateMode { NONE, TEMPLATES, FILE, SCROLL, DISCUSSION, CANVAS, FOLDER }
+private enum class CreateMode { NONE, TEMPLATES, FILE, SCROLL, MATRIX, DISCUSSION, CANVAS, FOLDER }
 
 /** Entries copied or cut in the explorer; each remembers the folder it was listed in. */
 private data class ClipItem(val entries: List<BrowseEntry>, val isCut: Boolean)
@@ -847,6 +847,7 @@ private fun NewItemMenuItems(
     )
     item(XnotesIcons.edit, stringResource(R.string.new_note_menu)) { onCreateMode(CreateMode.FILE) }
     item(XnotesIcons.alignLeft, stringResource(R.string.gn_scroll)) { onCreateMode(CreateMode.SCROLL) }
+    item(XnotesIcons.canvas, "二维模板画布") { onCreateMode(CreateMode.MATRIX) }
     item(XnotesIcons.discussion, stringResource(R.string.gn_new_discussion)) { onCreateMode(CreateMode.DISCUSSION) }
     item(XnotesIcons.canvas, stringResource(R.string.new_canvas_menu)) { onCreateMode(CreateMode.CANVAS) }
     item(XnotesIcons.importDoc, stringResource(R.string.import_pdf)) { onImportPdf() }
@@ -1377,6 +1378,7 @@ private fun ExplorerSection(
                     }
                 }
             },
+            onMatrix = { onCreateMode(CreateMode.MATRIX) },
             onDiscussion = { onCreateMode(CreateMode.DISCUSSION) },
             onNewScroll = { onCreateMode(CreateMode.SCROLL) },
             onNewCanvas = { onCreateMode(CreateMode.CANVAS) },
@@ -2037,7 +2039,7 @@ private fun ExplorerSection(
     var creatingStudy by remember(root) { mutableStateOf(false) }
     // Name entry for a new canvas, new folder, or a pending PDF import. Hidden while an import is
     // actually being written, so only the "Importing…" dialog shows.
-    if ((createMode == CreateMode.DISCUSSION || createMode == CreateMode.SCROLL || createMode == CreateMode.CANVAS || createMode == CreateMode.FOLDER || pendingImport != null) && !editor.importing) {
+    if ((createMode == CreateMode.MATRIX || createMode == CreateMode.DISCUSSION || createMode == CreateMode.SCROLL || createMode == CreateMode.CANVAS || createMode == CreateMode.FOLDER || pendingImport != null) && !editor.importing) {
         val isFolder = pendingImport == null && createMode == CreateMode.FOLDER
         // A PDF coming in is asked whether it stays a PDF unless Preferences already says; text only ever becomes a note.
         val pdfIn = pendingImport != null && !pendingImport.markdown
@@ -2052,6 +2054,7 @@ private fun ExplorerSection(
             title = when {
                 pendingImport != null -> stringResource(R.string.import_title)
                 isFolder -> stringResource(R.string.new_folder)
+                createMode == CreateMode.MATRIX -> "二维模板画布"
                 createMode == CreateMode.DISCUSSION -> stringResource(R.string.gn_new_discussion)
                 createMode == CreateMode.SCROLL -> stringResource(R.string.gn_scroll)
                 createMode == CreateMode.CANVAS -> stringResource(R.string.new_canvas)
@@ -2097,8 +2100,8 @@ private fun ExplorerSection(
                         val ok = withContext(Dispatchers.IO) { editor.createFolder(root, currentDocId, n) }
                         if (ok) { onCreateMode(CreateMode.NONE); refreshKey++ } else fieldError = context.getString(R.string.err_create_folder)
                     }
-                    createMode == CreateMode.DISCUSSION || createMode == CreateMode.SCROLL -> {
-                        val kind = if (createMode == CreateMode.SCROLL) "board" else "discussion"
+                    createMode == CreateMode.MATRIX || createMode == CreateMode.DISCUSSION || createMode == CreateMode.SCROLL -> {
+                        val kind = if (createMode == CreateMode.MATRIX) "matrix" else if (createMode == CreateMode.SCROLL) "board" else "discussion"
                         if (!creatingStudy) {
                             creatingStudy = true
                             scope.launch {

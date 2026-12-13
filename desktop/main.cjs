@@ -43,7 +43,7 @@ else{
   protocol.handle('inknote',async request=>{
    try{const u=new URL(request.url);if(u.hostname!=='app'||request.method!=='GET')return new Response('Forbidden',{status:403});
     const pathname=decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname);
-    if(['/index.html','/app.mjs','/template-center.mjs','/shelf.mjs','/transfer.mjs','/desktop.css'].includes(pathname)){
+    if(['/index.html','/app.mjs','/template-center.mjs','/icon.svg','/shelf.mjs','/folders.mjs','/transfer.mjs','/desktop.css'].includes(pathname)){
       const file=path.join(__dirname,'../windows',pathname.slice(1));
       return new Response(await fs.readFile(file),{headers:{'Content-Type':types[path.extname(file)],'X-Content-Type-Options':'nosniff'}});
     }
@@ -56,7 +56,7 @@ else{
   session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   Menu.setApplicationMenu(null);
-  win=new BrowserWindow({width:1440,height:940,minWidth:820,minHeight:610,icon:path.join(ROOT,'icon.png'),title:'墨页 InkNote',backgroundColor:'#f5f7fb',frame:false,show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false}});
+  win=new BrowserWindow({width:1440,height:940,minWidth:820,minHeight:610,icon:path.join(ROOT,'../windows/icon.png'),title:'墨页 InkNote',backgroundColor:'#f5f7fb',frame:false,show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('inknote://app/'))e.preventDefault();});
   win.webContents.on('will-attach-webview',e=>e.preventDefault());

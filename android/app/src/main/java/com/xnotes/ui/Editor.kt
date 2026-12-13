@@ -5315,6 +5315,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     fun createStudyFile(treeUri: String, parentDocId: String, rawName: String, kind: String): String? {
+        if (kind == "matrix") {
+            val note = Document.blank()
+            note.created = System.currentTimeMillis()
+            note.studyData = matrixDocument(appContext, DocumentKind.stripSuffix(rawName))
+            val name = uniqueDocumentName(treeUri, parentDocId, rawName, DocumentKind.NOTE)
+            return createNoteFile(treeUri, parentDocId, name) { codec.write(note, it) }
+        }
         val module = when (kind) {
             "board" -> FreeModule
             "discussion" -> PostModule

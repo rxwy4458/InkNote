@@ -94,6 +94,7 @@ internal class NewTileActions(
     val onNewNote: () -> Unit,
     val onQuickNote: () -> Unit,
     val onDiscussion: () -> Unit,
+    val onMatrix: () -> Unit,
     val onNewScroll: () -> Unit,
     val onNewCanvas: () -> Unit,
     val onImportPdf: () -> Unit,
@@ -492,6 +493,12 @@ internal fun GoodnotesNewTile(b: ExplorerBody, actions: NewTileActions) {
                 text = { Text(stringResource(R.string.gn_scroll), fontSize = 15.sp) },
                 leadingIcon = { Icon(XnotesIcons.alignLeft, null, tint = accent, modifier = Modifier.size(20.dp)) },
                 onClick = { menuOpen = false; actions.onNewScroll() },
+                modifier = Modifier.height(48.dp),
+            )
+            DropdownMenuItem(
+                text = { Text("二维模板画布", fontSize = 15.sp) },
+                leadingIcon = { Icon(XnotesIcons.canvas, null, tint = accent, modifier = Modifier.size(20.dp)) },
+                onClick = { menuOpen = false; actions.onMatrix() },
                 modifier = Modifier.height(48.dp),
             )
             DropdownMenuItem(

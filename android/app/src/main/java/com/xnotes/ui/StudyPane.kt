@@ -79,6 +79,7 @@ private class StudyViewState {
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 internal fun StudyPane(editor: Editor, owner: Document, modifier: Modifier, focus: () -> Unit) {
+    val matrix = remember(owner) { owner.studyData.orEmpty().startsWith("{\"kind\":\"matrix\"") }
     val state = remember(owner) { StudyViewState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -122,7 +123,10 @@ internal fun StudyPane(editor: Editor, owner: Document, modifier: Modifier, focu
                 host.removeAllViews()
                 state.view?.apply { removeJavascriptInterface("StudyHost"); stopLoading(); destroy() }
                 state.view = null
-                host.addView(basicDiscussion(context, bridge, focus))
+                if (matrix) host.addView(TextView(context).apply {
+                    text = "二维画布无法加载，请检查系统 WebView 后重新打开。"
+                    gravity = android.view.Gravity.CENTER
+                }) else host.addView(basicDiscussion(context, bridge, focus))
             }
             val web = runCatching { WebView(context) }.getOrNull()
             if (web == null) offline() else web.apply {
@@ -170,7 +174,7 @@ internal fun StudyPane(editor: Editor, owner: Document, modifier: Modifier, focu
                 }
                 addJavascriptInterface(bridge, "StudyHost")
                 // Android assets remain available with arbitrary file/network access off.
-                loadUrl("file:///android_asset/study.html")
+                loadUrl("file:///android_asset/" + if (matrix) "matrix.html" else "study.html")
                 host.postDelayed({ offline() }, 12000)
             }
             host

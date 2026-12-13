@@ -96,3 +96,18 @@ body .page-controls{background:var(--gx-bg);border-radius:10px}
 body .discussion-app .comments-panel{border-radius:12px}
 @media(max-width:970px){.gx-nav{width:192px}.gx-nav nav{padding:8px}.gx-nav nav>button{font-size:14px}.gx-head{padding-inline:10px}.gx-scroll{padding:20px 16px}.gx-books{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.gx-cover,.gx-new span{width:120px;height:161px}}
 
+.gx-branch,.gx-crumbs{display:flex;align-items:center;gap:2px}
+.gx-branch>button[data-action=view]{display:flex;align-items:center;gap:7px;flex:1;min-width:0;height:39px;padding:0 6px;border-radius:8px}
+.gx-branch>i,.gx-branch>button[data-action=folder-fold]{width:19px;flex:none}
+.gx-branch .gx-action{width:25px;height:34px;flex:none}
+.gx-branch .gx-action .gx-icon{width:16px}
+.gx-branch [title=展开] svg{transform:rotate(-90deg)}
+.gx-crumbs{color:var(--gx-blue);flex-wrap:wrap;margin-bottom:8px}
+.gx-crumbs button{padding:6px;border-radius:8px;overflow-wrap:anywhere}
+.gx-directory{position:relative;min-width:0;display:flex;align-items:center}
+.gx-directory button:first-child{display:grid;justify-items:center;gap:22px;width:100%;padding:14px;border-radius:14px;overflow-wrap:anywhere}
+.gx-directory button:first-child svg{width:118px;height:120px;color:var(--gx-blue);fill:var(--gx-soft);stroke-width:.8}
+.gx-directory .gx-action{position:absolute;right:0;top:0}
+.gx-list .gx-directory button:first-child{display:flex;align-items:center;padding-right:40px}
+.gx-list .gx-directory button:first-child svg{width:48px;height:44px}
+.gx-branch button:hover,.gx-directory button:hover,.gx-crumbs button:hover,.gx-branch [aria-current=page]{color:var(--gx-blue);background:var(--gx-soft)}

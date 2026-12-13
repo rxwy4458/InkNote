@@ -27,15 +27,21 @@ const SYSTEM_DIR=/^(\$recycle\.bin|system volume information|recycler|found\.\d+
 function checkName(name,{dir=false}={}){
  if(typeof name!=='string'||name.length>420)throw new Error('文件名无效。');
  const parts=name.split('/');
- if(dir){if(parts.length!==1||!segment(parts[0]))throw new Error('文件夹名无效。');return parts;}
- if(parts.length>2||!parts.every(segment))throw new Error('文件名无效。');
+ if(!parts.every(p=>segment(p)&&!SYSTEM_DIR.test(p)))throw new Error('文件名无效。');
+ if(dir)return parts;
  const ext=parts.at(-1).includes('.')?parts.at(-1).split('.').pop().toLowerCase():'';
  if(!ALLOWED.has(ext))throw new Error('不支持的文件类型。');
  return parts;
 }
 async function ready(){const dir=await load();if(!dir)throw new Error('还没有选择笔记库文件夹。');if(!await exists(dir))throw new Error('找不到笔记库文件夹「'+dir+'」，它可能被移动、改名或所在的磁盘没有连接。请重新选择。');return dir;}
-const inside=(dir,parts)=>{const p=path.resolve(dir,...parts);if(!p.startsWith(path.resolve(dir)+path.sep))throw new Error('文件名无效。');return p;};
-
+function inside(dir,parts){
+ let p=path.resolve(dir);
+ for(const part of parts){
+  p=path.join(p,part);
+  if(require('node:fs').lstatSync(p,{throwIfNoEntry:false})?.isSymbolicLink())throw Error('不支持链接目录');
+ }
+ return p;
+}
 async function status(){const dir=await load(),ok=dir?await exists(dir):false;if(ok)startWatch(dir);return {folder:dir,exists:ok};}
 // Changes inside the folder (files copied in from Explorer, a cloud client syncing) → tell the page, which rescans.
 let watcher=null,watched=null,watchTimer=0;
@@ -59,23 +65,33 @@ async function choose(){
 // "Make a 墨页笔记库 folder inside the one I picked" (when the picked folder already holds other things).
 async function useSub({folder:sub}){const dir=await ready(),target=inside(dir,checkName(sub,{dir:true}));await fs.mkdir(target,{recursive:true});folder=target;await save();stopWatch();return status();}
 async function open({folder:sub}={}){const dir=await ready();const target=sub?inside(dir,checkName(sub,{dir:true})):dir;const err=await shell.openPath(target);if(err)throw new Error(err);return true;}
-async function fileEntry(dir,rel){try{const s=await fs.stat(path.join(dir,...rel.split('/')));return s.isFile()?{name:rel,folder:rel.includes('/')?rel.split('/')[0]:'',size:s.size,mtime:Math.round(s.mtimeMs)}:null;}catch{return null;}}
+async function fileEntry(dir,rel){try{const s=await fs.stat(path.join(dir,...rel.split('/')));return s.isFile()?{name:rel,folder:rel.includes('/')?rel.slice(0,rel.lastIndexOf('/')):'',size:s.size,mtime:Math.round(s.mtimeMs)}:null;}catch{return null;}}
 // Temporary files left by an export that was cut off (app closed, disk unplugged): removed after a day.
 async function sweep(dir,name){
  if(!/^\.inknote-[\w-]+\.tmp$/.test(name))return;const p=path.join(dir,name);if([...writes.values()].some(w=>w.temporary===p))return;
  try{const s=await fs.stat(p);if(Date.now()-s.mtimeMs>86400000)await fs.unlink(p);}catch{}
 }
-// Everything 墨页 cares about: sub-folders (sidebar folders) and supported files at the top level and one level down.
+// Only remove empty directories. Never unlink files during a folder operation.
+async function prune({folder}){
+ const dir=await ready();
+ try{await fs.rmdir(inside(dir,checkName(folder,{dir:true})));return true;}
+ catch(err){return err.code==='ENOENT';}
+}
 async function scan(){
  const dir=await ready(),files=[],folders=[];
- for(const e of await fs.readdir(dir,{withFileTypes:true})){
-  if(e.name.startsWith('.')){if(e.isFile())await sweep(dir,e.name);continue;}
-  if(e.isDirectory()&&segment(e.name)&&!SYSTEM_DIR.test(e.name)){
-   folders.push(e.name);
-   let inner=[];try{inner=await fs.readdir(path.join(dir,e.name),{withFileTypes:true});}catch{}
-   for(const f of inner){if(!f.isFile())continue;if(f.name.startsWith('.')){await sweep(path.join(dir,e.name),f.name);continue;}const rel=e.name+'/'+f.name;try{checkName(rel);}catch{continue;}const x=await fileEntry(dir,rel);if(x)files.push(x);}
-  }else if(e.isFile()){try{checkName(e.name);}catch{continue;}const x=await fileEntry(dir,e.name);if(x)files.push(x);}
+ async function visit(base,prefix){
+  for(const e of await fs.readdir(base,{withFileTypes:true})){
+   if(e.name.startsWith('.')){if(e.isFile())await sweep(base,e.name);continue;}
+   const rel=prefix+e.name;
+   try{checkName(rel,{dir:e.isDirectory()});}catch{continue;}
+   if(e.isDirectory()){
+    folders.push(rel);await visit(inside(dir,rel.split('/')),rel+'/');
+   }else if(e.isFile()){
+    const x=await fileEntry(dir,rel);if(x)files.push(x);
+   }
+  }
  }
+ await visit(dir,'');
  return {folders:folders.sort((a,b)=>a.localeCompare(b)),files:files.sort((a,b)=>a.name.localeCompare(b.name))};
 }
 // Older pages (0.6.1) only asked for top-level .inknote files.
@@ -142,7 +158,7 @@ function register(ipcMain,trusted){
   if(!trusted(event))return {error:'操作来源无效。'};
   try{return {value:await fn(payload||{})};}catch(e){return {error:e.message||String(e)};}
  });
- handle('exchange:status',status);handle('exchange:choose',choose);handle('exchange:open',open);handle('exchange:list',list);handle('exchange:scan',scan);handle('exchange:mkdir',mkdir);handle('exchange:rename',rename);handle('exchange:use-sub',useSub);handle('exchange:busy',busy);
+ handle('exchange:status',status);handle('exchange:choose',choose);handle('exchange:open',open);handle('exchange:list',list);handle('exchange:scan',scan);handle('exchange:mkdir',mkdir);handle('exchange:prune',prune);handle('exchange:rename',rename);handle('exchange:use-sub',useSub);handle('exchange:busy',busy);
  handle('exchange:read',read);handle('exchange:write-begin',writeBegin);handle('exchange:write-chunk',writeChunk);handle('exchange:write-end',writeEnd);handle('exchange:remove',remove);
 }
 module.exports={register,checkName,segment};

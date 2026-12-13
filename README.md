@@ -1,8 +1,14 @@
-# 墨页 InkNote 1.0.0
+# 墨页 InkNote 1.1.0
 
-[下载 Windows x64 安装包](https://github.com/rxwy4458/InkNote/releases/download/v1.0.0/InkNote-Setup-1.0.0-x64.exe) · [下载 Android ARM64-v8a](https://github.com/rxwy4458/InkNote/releases/download/v1.0.0/InkNote-1.0.0-arm64-v8a.apk) · [版本说明与校验值](https://github.com/rxwy4458/InkNote/releases/tag/v1.0.0)
+[下载 Windows x64 安装包](https://github.com/rxwy4458/InkNote/releases/download/v1.1.0/InkNote-Setup-1.1.0-x64.exe) · [下载 Android ARM64-v8a](https://github.com/rxwy4458/InkNote/releases/download/v1.1.0/InkNote-1.1.0-arm64-v8a.apk) · [版本说明与校验值](https://github.com/rxwy4458/InkNote/releases/tag/v1.1.0)
+
+[二维画布插件](https://github.com/rxwy4458/InkNote/releases/download/v1.1.0/InkNote-Matrix-1.1.0.inkplugin)
 
 ## 使用
+
+Windows 的「我的文档」是根目录。在文件夹中新建内容会自动放进当前目录。点文件夹旁的「…」可以创建子文件夹、改名、移动或删除。删除文件夹会将笔记和子文件夹移到上一级。搜索可从根目录查找全部笔记。
+
+两端均可直接新建二维模板画布。横向切换模板，纵向切换图层。锁定层保持可见，分叉复制锁定层，合并将草稿写入锁定层。Windows 在设置的插件管理中从文件安装，Android 在偏好设置的「二维画布插件」中导入。导入后新建画布试用线稿、配色和三层预设。Android 仅解析包内 mobile.json，使用内置渲染器。运行 python3 scripts/matrix-package.py 可从原插件生成安装包及移动端图层引擎。
 
 文档库中点「新建」，选择笔记本、快速笔记、自由笔记、讨论帖或无限画布。自由笔记保留左上边界，向右下延伸。无限画布可向四周扩展。纸纹提供空白、横线、方格和点阵。
 
