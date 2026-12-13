@@ -1,0 +1,25 @@
+{
+  "xtemplate": 1,
+  "id": "goodnotesx.cover.terracotta",
+  "name": "Warm Terracotta (暖橘陶土)",
+  "description": "Warm terracotta cover with a bold two-tone lower band and a clean rounded title card.",
+  "license": "MIT",
+  "kind": "cover",
+  "tags": ["minimal", "warm", "coral"],
+  "params": {
+    "cover": { "type": "color", "default": "#D67459", "label": "Cover colour" },
+    "spine": { "type": "color", "default": "#AE523A", "label": "Spine colour" },
+    "band": { "type": "color", "default": "#E8B097", "label": "Accent band" }
+  },
+  "items": [
+    { "type": "rect", "x": 0, "y": 0, "w": "100%", "h": "100%", "fill": "cover", "stroke": "none" },
+    { "type": "rect", "x": "10.5%", "y": "68%", "w": "89.5%", "h": "32%", "fill": "band", "stroke": "none", "opacity": 0.45 },
+    { "type": "rect", "x": 0, "y": 0, "w": "10.5%", "h": "100%", "fill": "spine", "stroke": "none" },
+    { "type": "vline", "x": "10.5%", "stroke": "#7D3523", "strokeWidth": "0.45mm", "opacity": 0.45 },
+    { "type": "rect", "x": "23%", "y": "22%", "w": "62%", "h": "23%", "rx": "3.5mm", "fill": "#FFFFFF", "stroke": "#EADFD8", "strokeWidth": "0.35mm" },
+    { "type": "group", "x": "28%", "y": "27%", "w": "52%", "h": "14%", "children": [
+      { "type": "hline", "y": "35%", "stroke": "#D6C5BC", "strokeWidth": "0.28mm" },
+      { "type": "hline", "y": "82%", "stroke": "#D6C5BC", "strokeWidth": "0.28mm" }
+    ]}
+  ]
+}

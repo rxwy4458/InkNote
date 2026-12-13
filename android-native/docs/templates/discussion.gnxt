@@ -1,0 +1,10 @@
+{
+  "format": "inknote.template",
+  "version": 1,
+  "module": "discussion",
+  "name": "读书讨论",
+  "settings": {
+    "order": "newest",
+    "starter": "## 这章的观点\n\n## 我的问题\n\n## 引用与页码\n"
+  }
+}

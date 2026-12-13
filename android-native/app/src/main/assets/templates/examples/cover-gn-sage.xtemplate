@@ -1,0 +1,25 @@
+{
+  "xtemplate": 1,
+  "id": "goodnotesx.cover.sage",
+  "name": "Morandi Sage (鼠尾草绿)",
+  "description": "Soft botanical sage notebook cover with a muted cloth spine and minimalist cream title card.",
+  "license": "MIT",
+  "kind": "cover",
+  "tags": ["minimal", "pastel", "green"],
+  "params": {
+    "cover": { "type": "color", "default": "#83A08E", "label": "Cover colour" },
+    "spine": { "type": "color", "default": "#5E7B6A", "label": "Spine colour" },
+    "label": { "type": "color", "default": "#FAF8F3", "label": "Label colour" }
+  },
+  "items": [
+    { "type": "rect", "x": 0, "y": 0, "w": "100%", "h": "100%", "fill": "cover", "stroke": "none" },
+    { "type": "rect", "x": 0, "y": 0, "w": "10.5%", "h": "100%", "fill": "spine", "stroke": "none" },
+    { "type": "vline", "x": "10.5%", "stroke": "#395244", "strokeWidth": "0.45mm", "opacity": 0.4 },
+    { "type": "rect", "x": "16%", "y": "6%", "w": "78%", "h": "88%", "rx": "3mm", "fill": "none", "stroke": "#FFFFFF", "strokeWidth": "0.35mm", "opacity": 0.35 },
+    { "type": "rect", "x": "24%", "y": "23%", "w": "60%", "h": "22%", "rx": "3mm", "fill": "label", "stroke": "#D8D3C8", "strokeWidth": "0.35mm" },
+    { "type": "group", "x": "29%", "y": "28%", "w": "50%", "h": "13%", "children": [
+      { "type": "hline", "y": "35%", "stroke": "#C6BFB2", "strokeWidth": "0.28mm" },
+      { "type": "hline", "y": "82%", "stroke": "#C6BFB2", "strokeWidth": "0.28mm" }
+    ]}
+  ]
+}

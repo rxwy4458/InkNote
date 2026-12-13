@@ -1,0 +1,27 @@
+{
+  "xtemplate": 1,
+  "id": "goodnotesx.templates.two-column",
+  "name": "Two-Column Notes (双栏笔记)",
+  "description": "A clean title header over two balanced ruled columns separated by a crisp accent divider.",
+  "license": "MIT",
+  "tags": ["lines", "study", "columns"],
+  "params": {
+    "spacing": { "type": "length", "default": "8mm", "min": "5mm", "max": "12mm", "label": "Line spacing", "role": "spacing" },
+    "gutter": { "type": "length", "default": "10mm", "min": "4mm", "max": "18mm", "label": "Column gap" }
+  },
+  "items": [
+    { "type": "text", "text": "Topic / Date", "x": "12mm", "y": "16mm", "size": "3.2mm", "fill": "accent" },
+    { "type": "hline", "y": "21mm", "x1": "12mm", "x2": "100% - 12mm", "stroke": "accent", "strokeWidth": "0.35mm" },
+    { "type": "vline", "x": "50%", "y1": "25mm", "y2": "100% - 12mm", "stroke": "accent", "strokeWidth": "0.3mm", "opacity": 0.7 },
+    { "type": "group", "x": "12mm", "y": "25mm", "w": "50% - 12mm - gutter / 2", "h": "100% - 37mm", "children": [
+      { "type": "repeat", "axis": "y", "period": "spacing", "children": [
+        { "type": "hline", "y": "100%" }
+      ]}
+    ]},
+    { "type": "group", "x": "50% + gutter / 2", "y": "25mm", "w": "50% - 12mm - gutter / 2", "h": "100% - 37mm", "children": [
+      { "type": "repeat", "axis": "y", "period": "spacing", "children": [
+        { "type": "hline", "y": "100%" }
+      ]}
+    ]}
+  ]
+}

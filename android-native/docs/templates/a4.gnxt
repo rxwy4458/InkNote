@@ -1,0 +1,12 @@
+{
+  "format": "inknote.template",
+  "version": 1,
+  "module": "a4",
+  "name": "米黄横线",
+  "settings": {
+    "pattern": "lines",
+    "spacingMm": 8,
+    "paper": "#FFFFFAEB",
+    "ink": "#FF9AC6EC"
+  }
+}

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GoodNotesX adaptive launcher foreground: crisp white notebook sheet with binding crease, ruled lines, and ink pen flourish. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Soft shadow page behind -->
+    <path
+        android:fillColor="#33003B8E"
+        android:pathData="M34,27h39c3.31,0 6,2.69 6,6v45c0,3.31 -2.69,6 -6,6H34c-2.21,0 -4,-1.79 -4,-4V31c0,-2.21 1.79,-4 4,-4z" />
+    <!-- Main crisp white notebook body -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32,25h39c3.31,0 6,2.69 6,6v45c0,3.31 -2.69,6 -6,6H32c-2.21,0 -4,-1.79 -4,-4V29c0,-2.21 1.79,-4 4,-4z" />
+    <!-- Left bookbinding spine strip -->
+    <path
+        android:fillColor="#FFE5EFFD"
+        android:pathData="M32,25h6v57h-6c-2.21,0 -4,-1.79 -4,-4V29c0,-2.21 1.79,-4 4,-4z" />
+    <path
+        android:fillColor="#FFBFD9FC"
+        android:pathData="M37.6,25h1.2v57h-1.2z" />
+    <!-- Crisp ruled notebook lines -->
+    <path
+        android:fillColor="#FFD4E3F9"
+        android:pathData="M43,39h27v2.2H43zM43,48.5h27v2.2H43zM43,58h20v2.2H43zM43,67.5h15v2.2H43z" />
+    <!-- Signature blue ink handwritten flourish -->
+    <path
+        android:strokeColor="#FF007AFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M43.5,52.5 C46.5,43 51,43.5 52.2,52.2 C53.4,59.5 57.8,44.5 61.5,50.5 C64,54.5 66.5,51.2 69.5,48.5" />
+    <!-- Floating angled fountain pen accent at bottom-right -->
+    <path
+        android:fillColor="#FF0056CC"
+        android:pathData="M73.5,57.5 L79.5,63.5 L66.5,76.5 L59.2,77.8 L60.5,70.5 Z" />
+    <path
+        android:fillColor="#FF5AC8FA"
+        android:pathData="M71.6,59.4 L77.6,65.4 L79.5,63.5 L73.5,57.5 Z" />
+</vector>
