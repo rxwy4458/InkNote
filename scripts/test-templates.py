@@ -98,8 +98,10 @@ with sync_playwright() as pw:
      p.keyboard.press('Escape')
      expect(p.locator('#page-counter')).not_to_have_text('1 / 1')
      shot('paragraphs')
-     act('next')
-     expect(p.locator('.gx-body .rich').first).not_to_be_empty()
+     # Continuous mode may have followed the caret to the last page already.
+     p.locator('#workspace').evaluate('ws=>ws.scrollTop=ws.scrollHeight')
+     expect(p.locator('.gx-body .rich').first).to_contain_text('末尾')
+     expect(p.locator('[data-action=next]').first).to_be_disabled()
      act('undo');expect(p.locator('#page-counter')).to_have_text('1 / 1')
      act('toolbox');click('[data-layout=box]');p.keyboard.press('Escape')
      p.mouse.click(565,350)
