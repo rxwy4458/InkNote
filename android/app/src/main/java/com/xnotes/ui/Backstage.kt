@@ -473,7 +473,7 @@ private class SidebarNav(
 /** The full sidebar, drawn on the surface its caller gives it: a floating sheet on wide screens, a slide-over drawer on phones. */
 @Composable
 private fun InkNoteLogo() {
-    Image(androidx.compose.ui.res.painterResource(R.drawable.inknote_mark), null, Modifier.size(39.dp))
+    Image(androidx.compose.ui.res.painterResource(R.drawable.inknote_tile), null, Modifier.size(36.dp))
 }
 
 @Composable
