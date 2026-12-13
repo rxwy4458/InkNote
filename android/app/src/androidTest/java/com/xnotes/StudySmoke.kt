@@ -83,13 +83,14 @@ class StudySmoke : Instrumentation() {
             val ed = ui { field.get(activity) as Editor }
             val root = ui { requireNotNull(ed.browseRoot) }
             val file=java.io.File(targetContext.cacheDir,"Selection.pdf")
-            android.graphics.pdf.PdfDocument().use { pdf ->
+            val pdf=android.graphics.pdf.PdfDocument()
+            try {
                 val p=pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(600,800,1).create())
                 val ink=android.graphics.Paint().apply { textSize=32f }
                 p.canvas.drawText("Reading selection test",80f,180f,ink)
                 pdf.finishPage(p)
                 file.outputStream().use { pdf.writeTo(it) }
-            }
+            } finally { pdf.close() }
             val path=requireNotNull(ed.createPdfNoteFile(root, ed.browseRootDocId(root),"Selecting",file))
             ui { ed.tabs.open(path) }
             waitFor("Missing PDF") { ed.hasPdf && ed.noteOpen && ed.view.width>0 && ed.state.document.pages.first().pdfPage!=null }
