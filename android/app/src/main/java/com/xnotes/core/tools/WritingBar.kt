@@ -4,13 +4,13 @@ package com.xnotes.core.tools
 data class WritingBar(val tools: List<ToolbarItem>, val overflow: List<ToolbarItem>) {
     companion object {
         private val main = listOf(
-            ToolbarItem.PEN, ToolbarItem.ERASER, ToolbarItem.TEXT_BOX, ToolbarItem.RULER,
-            ToolbarItem.HIGHLIGHTER, ToolbarItem.LASSO, ToolbarItem.SHAPE, ToolbarItem.TEXT,
+            ToolbarItem.PEN, ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.TEXT, ToolbarItem.ERASER, ToolbarItem.RULER,
+            ToolbarItem.HIGHLIGHTER, ToolbarItem.LASSO, ToolbarItem.SHAPE, ToolbarItem.TEXT_BOX,
             ToolbarItem.IMAGE, ToolbarItem.TAPE, ToolbarItem.MARKUP,
         )
         private val extra = listOf(
             ToolbarItem.CALLIGRAPHY, ToolbarItem.DASHED, ToolbarItem.SPEED, ToolbarItem.TAPER,
-            ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.INSERT_SPACE,
+            ToolbarItem.INSERT_SPACE,
             ToolbarItem.SCREENSHOT, ToolbarItem.WAND,
         )
 

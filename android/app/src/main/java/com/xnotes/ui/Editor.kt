@@ -1248,6 +1248,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         .also {
             view.flowInput = it
             it.onPaste = { pasteAtCaret() }
+            it.onFormattedCommit = { raw -> autoMarkdown(raw) }
             it.onBackspaceSpecial = { flowBackspaceSpecial() }
             it.onForwardDeleteSpecial = { flowForwardDeleteSpecial() }
         }
@@ -1650,8 +1651,32 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return Rect(tl.x, tl.y, br.x - tl.x, br.y - tl.y)
     }
 
-    fun pasteAtCaret() {
+    /** Ordinary notes share one text flow. A PDF annotation stays local to its page. */
+    fun pasteBodyAt(content: Pt, plain: Boolean = false) {
+        if (readOnly || !clipboardHasText()) return
+        val index = state.pageIndexAtContent(content) ?: return
+        val page = state.document.pages[index]
+        if (page.pdfPage != null || page.cover) {
+            typeAt(content, paste = false)
+        } else {
+            selectTool(Tool.TEXT)
+            flowText.tapAt(content)
+        }
+        if (plain) pastePlainAtCaret() else pasteAtCaret()
+    }
+
+    private val markdownSyntax = Regex("""(?m)^[ ]{0,3}(?:#{1,6}\s+|[-+*]\s+|\d+[.)]\s+|>\s+|~~~|```|\|?[ \t]*:?-{3,}:?[ \t]*\|)|\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`|\[[^\]\n]+\]\([^)]+\)""")
+    private fun autoMarkdown(raw: String): Boolean {
+        if (readOnly || !flowText.active || raw.length < 3) return false
+        val normalized = raw.replace("\r\n", "\n").replace(Regex("""(?m)^([ ]{0,3})\\-(?=[ \t])"""), "$1-")
+        if (!markdownSyntax.containsMatchIn(normalized)) return false
+        insertMarkdown(normalized)
+        return true
+    }
+
+    fun pasteAtCaret(auto: Boolean = true) {
         if (readOnly || !flowText.active) return
+        if (auto && clipboardText()?.let { autoMarkdown(it) } == true) return
         val cm = appContext.getSystemService(android.content.ClipboardManager::class.java)
         val html = cm?.primaryClip?.takeIf { it.itemCount>0 }?.getItemAt(0)?.htmlText
         if (!html.isNullOrBlank()) {
@@ -1695,9 +1720,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Parse the clipboard's text as markdown and paste it at the caret's font size. */
     fun pasteMarkdownAtCaret() {
-        if (flowText.box != null) return pastePlainAtCaret() // tables, code and quotes have no place in a box
         if (!flowText.active) return
-        val text = clipboardText() ?: return
+        insertMarkdown(clipboardText() ?: return)
+    }
+
+    private fun insertMarkdown(text: String) {
         val caretSize = flowCaretStyle().sizePt
         val paras = com.xnotes.core.text.MarkdownParser.parse(text, newTableDefaults.style, toolbarInk())
         if (caretSize != null) {
@@ -1707,6 +1734,28 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                     if (run.style.sizePt == null) run.style = run.style.copy(sizePt = caretSize)
                 }
             }
+        }
+        // Floating boxes cannot host table grids. Preserve the cell text in aligned rows.
+        if (flowText.box != null) {
+            val flat = mutableListOf<Paragraph>()
+            var last: com.xnotes.core.text.FlowTable? = null
+            var column = 0
+            for (p in paras) {
+                val table = p.table
+                if (table == null || table !== last) column = 0
+                last = table
+                p.table = null
+                p.cellStart = false
+                p.breakBefore = false
+                p.quote = null
+                p.codeLang = null
+                if (table != null && column++ % table.cols.coerceAtLeast(1) != 0) {
+                    flat.last().runs.add(com.xnotes.core.text.Run("    ", com.xnotes.core.text.CharStyle.DEFAULT))
+                    flat.last().runs.addAll(p.runs)
+                } else flat.add(p)
+            }
+            insertFlowParagraphs(flat)
+            return
         }
         // Pasted tables arrive with their text, so their columns can be fitted up front.
         val frame = publishedFlow?.frame
@@ -1745,7 +1794,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun insertFlowParagraphs(input: List<Paragraph>) {
         if (input.isEmpty()) return
         flowText.flushBurst()
-        val flow = state.document.flow
+        val flow = liveFlow
         val ed = FlowEditor(flow)
         val cmds = mutableListOf<Command>()
         val sel = flowText.selection.normalized()
@@ -8070,7 +8119,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (flowText.active) { pasteAtCaret(); return }
         val position = state.viewportToContent(Pt(state.viewportW * 0.25, state.viewportH * 0.45))
         if (state.pageIndexAtContent(position) == null) { message = "请将页面移到屏幕中央再粘贴"; return }
-        typeAt(position, paste = true)
+        pasteBodyAt(position)
     }
 
     fun selectTool(t: Tool) {

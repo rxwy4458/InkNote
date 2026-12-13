@@ -165,10 +165,18 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
     val glass = editor.glassLook
-    val panel = palette.accent.toComposeColor().copy(alpha = if (glass.on) .74f + .22f * glass.level else 1f)
-    val chrome = if (glass.on) Modifier.background(Brush.verticalGradient(listOf(
-        panel.copy(alpha = .92f), panel, panel.copy(alpha = .98f)
-    ))) else Modifier.background(panel)
+    val panel = palette.accent.toComposeColor().copy(alpha = 1f)
+    val chrome = if (glass.on) Modifier.background(panel)
+        .background(Brush.horizontalGradient(listOf(
+            Color.White.copy(alpha = .10f), Color.Transparent, Color.Black.copy(alpha = .08f),
+            Color.White.copy(alpha = .07f), Color.Transparent
+        )))
+        .background(Brush.verticalGradient(
+            0f to Color.White.copy(alpha = .48f),
+            .035f to Color.White.copy(alpha = .17f - .09f * glass.level),
+            .46f to Color.Transparent, .91f to Color.Black.copy(alpha = .10f),
+            1f to Color.White.copy(alpha = .25f)
+        )) else Modifier.background(panel)
 
     BoxWithConstraints(Modifier.fillMaxWidth().height(STRIP_H).then(chrome)) {
         val wide = maxWidth >= 820.dp

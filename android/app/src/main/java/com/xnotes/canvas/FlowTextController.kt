@@ -238,6 +238,25 @@ class FlowTextController(
 
     // --- gestures (routed by the InteractionController while the TEXT tool is armed) ---
 
+    fun hitsText(content: Pt): Boolean {
+        val (pi, local) = surface.localAt(content) ?: return false
+        val lines = surface.frame?.pages?.getOrNull(pi)?.lines ?: return false
+        return lines.any { line -> local.y in line.top..line.bottom &&
+            line.endChar > line.startChar && line.xs.isNotEmpty() &&
+            local.x in minOf(line.xs.first(), line.xs.last())..maxOf(line.xs.first(), line.xs.last()) }
+    }
+
+    fun selectFrom(content: Pt, viewport: Pt, word: Boolean) {
+        pressAt(content, viewport)
+        handler.removeCallbacks(longPressRun)
+        val pos = pressAnchor ?: return
+        if (word) onLongPressFired() else {
+            startSession(FlowRange.caret(pos))
+            armedAnchor = FlowRange.caret(pos)
+            selectionArmed = true
+        }
+    }
+
     fun pressAt(content: Pt, viewport: Pt) {
         pressViewport = viewport
         pressContent = content

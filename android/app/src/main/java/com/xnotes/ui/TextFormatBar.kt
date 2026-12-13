@@ -119,7 +119,9 @@ fun TextFormatBar(editor: Editor) {
                     BarIcon(XnotesIcons.paste, "粘贴选项") { pasteMenu=true }
                     DropdownMenu(expanded=pasteMenu,onDismissRequest={pasteMenu=false},
                         properties=androidx.compose.ui.window.PopupProperties(focusable=false)) {
-                        MenuItem("保留源格式") { pasteMenu=false;editor.pasteAtCaret() }
+                        MenuItem("粘贴 · 自动识别") { pasteMenu=false;editor.pasteAtCaret() }
+                        MenuItem("保留源格式") { pasteMenu=false;editor.pasteAtCaret(auto = false) }
+                        MenuItem("Markdown") { pasteMenu=false;editor.pasteMarkdownAtCaret() }
                         MenuItem("仅粘贴文字") { pasteMenu=false;editor.pastePlainAtCaret() }
                         MenuItem("识别公式") { pasteMenu=false;editor.pasteMathOrText() }
                     }

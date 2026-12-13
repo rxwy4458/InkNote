@@ -118,6 +118,7 @@ class StudySmoke : Instrumentation() {
             open("board")
             waitFor("Missing native board") { ed.noteOpen && ed.view.isShown && ed.view.width > 0 &&
                 ed.state.document.pages.singleOrNull()?.scrollPaper?.free == true }
+            waitFor("Clipboard requires foreground window") { activity.hasWindowFocus() }
             ui { ed.fitWidth() }
             waitFor("No room to pan") { ed.state.maxScrollX() > 0.0 && ed.state.maxScrollY() > 0.0 }
             ui {
@@ -190,6 +191,26 @@ class StudySmoke : Instrumentation() {
                 ed.state.clampScroll()
                 check(ed.state.scrollX == ed.state.minScrollX() && ed.state.scrollY == ed.state.minScrollY())
             }
+            val sample = "### 考试重点\n\n\\- A 正确\n\n| 成分 | 功能 |\n| --- | --- |\n| 红细胞 | 运输 |"
+            ui {
+                val cm = targetContext.getSystemService(ClipboardManager::class.java)!!
+                cm.setPrimaryClip(ClipData.newPlainText("markdown", sample))
+                motion(ed, 0, Pt(ed.view.width*.58, ed.view.height*.72))
+            }
+            waitFor("No long press paste menu for text") { ed.contextMenu != null }
+            ui {
+                motion(ed, 1, Pt(ed.view.width*.58, ed.view.height*.72))
+                val position = requireNotNull(ed.contextMenu).content
+                ed.dismissContextMenu()
+                val count = ed.state.document.pages.first().items.size
+                ed.pasteBodyAt(position)
+                val body = ed.state.document.flow.paragraphs
+                check(body.any { it.headingLevel == 3 } && body.any { it.table != null })
+                check(body.any { it.list != com.xnotes.core.text.ListKind.NONE })
+                check(ed.state.document.pages.first().items.size == count)
+                ed.selectTool(Tool.PAN)
+            }
+            capture("board")
             open("discussion")
             waitFor("Missing discussion WebView") { web(activity.window.decorView) != null }
             val browser = ui { requireNotNull(web(activity.window.decorView)) }

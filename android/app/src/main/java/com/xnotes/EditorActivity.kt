@@ -1286,7 +1286,7 @@ private fun EditorScreen(
                     window.keepScreenOn = keepAwake
                     onDispose { window.keepScreenOn = false }
                 }
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().background(editor.palette.desk.toComposeColor().copy(alpha = 1f))) {
                     Column(Modifier.fillMaxSize()) {
                         if (com.xnotes.ui.stripShown(tabs, editor.tray)) com.xnotes.ui.TabBar(editor, tabBar, onClose = ::closeTabs) {
                             backstageView = com.xnotes.ui.BackstageView.HOME

@@ -622,9 +622,15 @@ fun LongPressMenu(host: LongPressMenuHost, onInsertImageAt: (com.xnotes.core.geo
                     host.dismissContextMenu()
                     host.typeAt(target.content, paste = false)
                 }
-                if (host.clipboardHasText()) MenuItem(stringResource(R.string.gn_paste_math), XnotesIcons.paste) {
-                    host.dismissContextMenu()
-                    host.typeAt(target.content, paste = true)
+                if (host.clipboardHasText()) {
+                    MenuItem("粘贴", XnotesIcons.paste) {
+                        host.dismissContextMenu()
+                        host.pasteBodyAt(target.content)
+                    }
+                    MenuItem("仅粘贴文字", XnotesIcons.textSelect) {
+                        host.dismissContextMenu()
+                        host.pasteBodyAt(target.content, plain = true)
+                    }
                 }
             }
             if (host.hasClipboardItems) {

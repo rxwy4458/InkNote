@@ -896,9 +896,7 @@ class InteractionController(
             readOnly -> Tool.PAN
             toolType == MotionEvent.TOOL_TYPE_ERASER -> Tool.ERASER
             buttonTool != null -> buttonTool
-            drawingIsStylus && tool == Tool.PAN && state.pageIndexAtContent(content)?.let {
-                state.document.pages[it].pdfPage != null
-            } == true -> Tool.PEN
+            tool == Tool.SELECT -> Tool.SELECT
             // While something is selected, the stylus grabs that selection (resize on a handle,
             // move on the body) instead of inking through it, matching the finger. Off the
             // selection a pen or tape draws and dismisses it (see beginDraw); the Shape tool only dismisses.
@@ -932,6 +930,7 @@ class InteractionController(
             if (toolType == MotionEvent.TOOL_TYPE_FINGER && (effectiveTool == Tool.TEXT_BOX || editingLabel != null)) {
                 panMayCommitText = true
                 beginPan(vx, vy)
+                armLongPress(Pt(vx, vy), content, isFinger, free)
                 return
             }
             val typedBox = editingText != null
@@ -1011,6 +1010,34 @@ class InteractionController(
                 return
             }
             if (effectiveTool != Tool.PAN) text.clear()
+        }
+
+        val flow = flowText
+        val pointerPage = state.pageIndexAtContent(content)
+        if (!readOnly && flow != null && pointerPage != null &&
+            (effectiveTool == Tool.PAN || effectiveTool == Tool.SELECT)) {
+            val point = Pt(vx, vy)
+            if (flow.grabsHandle(point)) {
+                mode = PointerMode.FLOW_TEXT
+                flow.pressAt(content, point)
+                return
+            }
+            if (effectiveTool == Tool.SELECT || toolType == MotionEvent.TOOL_TYPE_MOUSE) {
+                val local = state.toPageSpace(pointerPage, content)
+                val page = state.document.pages[pointerPage]
+                val item = SelectionMath.pick(page.items, local, pickReach())
+                if (item is TextItem && !item.locked || item == null && flow.hitsText(content)) {
+                    if (item is TextItem) startEditing(item, pointerPage, isNew = false, at = content)
+                    mode = PointerMode.FLOW_TEXT
+                    flow.selectFrom(content, point, word = false)
+                    return
+                }
+                if (effectiveTool == Tool.SELECT && item == null && page.pdfPage != null && pdfText != null) {
+                    mode = PointerMode.PDF_TEXT
+                    pdfText?.beginToolDrag(pointerPage, local, mark = false)
+                    return
+                }
+            }
         }
 
         // Zoom-lock pan preference: swallow a single-finger pan when locked and set to "double"/"none".
@@ -3862,7 +3889,7 @@ class InteractionController(
         }
         // Arm to grab an item, to unlock one, to select text, or (on empty space) to open the paste
         // menu when there is content to paste.
-        val showEmptyMenu = !readOnly && hit == null && (hasClipboardItems() || clipboardHasImage())
+        val showEmptyMenu = !readOnly && hit == null && pageIndex != null
         if (longPressCandidate == null && longPressLocked == null && longPressTextPage < 0 && !showEmptyMenu) return
         val r = Runnable { triggerLongPress() }
         longPressRunnable = r
@@ -3899,7 +3926,14 @@ class InteractionController(
         dropConnectorDraft()
         bandRect = null
         lassoPoints.clear()
-        if (candidate != null) {
+        val flow = flowText
+        val box = candidate?.item as? TextItem
+        if (!readOnly && tool == Tool.PAN && flow != null && locked == null &&
+            (box != null || (candidate == null && flow.hitsText(longPressContent)))) {
+            if (box != null && candidate != null) startEditing(box, candidate.pageIndex, isNew = false, at = longPressContent)
+            mode = PointerMode.FLOW_TEXT
+            flow.selectFrom(longPressContent, longPressStart, word = true)
+        } else if (candidate != null) {
             // Grab the item: switch to select, select it, and start a move.
             longPressPrevTool = tool
             tool = Tool.SELECT
@@ -3915,7 +3949,7 @@ class InteractionController(
             val start = longPressStart
             val content = longPressContent
             pdfText?.longPress(textPage, state.toPageSpace(textPage, content)) {
-                if (!readOnly && (hasClipboardItems() || clipboardHasImage())) onContextMenu(start, content, null)
+                if (!readOnly) onContextMenu(start, content, null)
             }
         } else {
             // Empty space, or a locked item: open the context menu at the press point.

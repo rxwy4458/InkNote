@@ -331,7 +331,7 @@ class FlowInput(
         // Some keyboard clipboard panels commit a whole payload without sending a paste action.
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
             if (text != null && text.length >= 3 && newCursorPosition == 1 &&
-                BaseInputConnection.getComposingSpanStart(mirror) < 0 && session.pasteMath(text.toString())) return true
+                BaseInputConnection.getComposingSpanStart(mirror) < 0 && (onFormattedCommit(text.toString()) || session.pasteMath(text.toString()))) return true
             return super.commitText(text, newCursorPosition)
         }
 
@@ -390,6 +390,7 @@ class FlowInput(
 
     /** IME-menu paste lands here; the Editor routes it to the shared text-paste path. */
     var onPaste: () -> Unit = {}
+    var onFormattedCommit: (String) -> Boolean = { false }
 
     /** Backspace hook: returns true when a paragraph-property rule consumed the key. */
     var onBackspaceSpecial: () -> Boolean = { false }

@@ -81,7 +81,12 @@ internal fun Modifier.glass(
     val look = LocalGlassLook.current
     val backdrop = reachableBackdrop()
     val dark = LocalPalette.current.isDark
-    val tuning = remember(look.intensity, dark) { GlassTuning.at(look.level.toDouble(), dark) }
+    val tuning = remember(look.intensity, dark) { GlassTuning.at(look.level.toDouble(), dark).let {
+        it.copy(blurDp = it.blurDp + 12f, sheetBlurDp = it.sheetBlurDp + 14f,
+            tintMatching = .62f + .25f * it.tintMatching, tintContrasting = .70f + .24f * it.tintContrasting,
+            sheetTintMatching = .72f + .22f * it.sheetTintMatching, sheetTintContrasting = .78f + .21f * it.sheetTintContrasting,
+            bend = it.bend * 1.12f, rim = (it.rim + .12f).coerceAtMost(1f))
+    } }
     val layer = rememberGraphicsLayer()
     val place = remember { GlassPlace() }
     val shadow = remember(dark) {

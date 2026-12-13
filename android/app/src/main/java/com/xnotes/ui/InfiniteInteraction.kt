@@ -154,7 +154,7 @@ class InfiniteInteraction(
     }
 
     /** The armed tool. */
-    var tool: Tool = Tool.PEN
+    var tool: Tool = Tool.PAN
         set(value) {
             // Leaving the shape tool ends a polygon placed corner by corner, keeping what is down.
             if (value != field && value != Tool.SHAPE) finishPolygonDraft()
