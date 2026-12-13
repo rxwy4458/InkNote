@@ -39,7 +39,7 @@ const history=new Map(),pending=new Map();let saveTimer,saveChain=Promise.resolv
 const doc=()=>S.docs.find(d=>d.id===S.active);
 const page=()=>doc()?.pages[S.page];
 function pageSnapshot(){return doc().pages.map(p=>({...p,annotations:structuredClone(p.annotations),comments:structuredClone(p.comments||[]),...(p.ext?{ext:structuredClone(p.ext)}:{})}));}
-function toast(message,error=false){const el=document.createElement('div');el.className='toast'+(error?' error':'');el.innerHTML=icon(error?'info':'check')+`<span>${E(message)}</span>`;$('#toasts').append(el);setTimeout(()=>el.remove(),error?7000:3200);}
+function toast(message,error=false){if(!error)$('#toasts').querySelectorAll('.toast:not(.error)').forEach(t=>t.remove());const el=document.createElement('div');el.className='toast'+(error?' error':'');el.innerHTML=icon(error?'info':'check')+`<span>${E(message)}</span>`;$('#toasts').append(el);setTimeout(()=>el.remove(),error?7000:3200);}
 function failure(e){console.error(e);toast(e?.message||'操作未完成，请重试。',true);}
 function run(fn){return Promise.resolve().then(fn).catch(failure);}
 function status(){const el=$('#save-status');if(el){el.innerHTML=saveError?icon('info')+'<span>保存失败，按 Ctrl+S 重试</span>':saving||pending.size?'<i class="loading-inline"></i><span>正在保存…</span>':icon('check')+'<span>已保存</span>';el.classList.toggle('error',saveError);el.title=saveError?'保存失败':'笔记保存在本机';}}
@@ -319,13 +319,52 @@ function selectionLayer(){
  if(!host||!q)return;
  const ws=$('#workspace');
  ws.classList.toggle('allow-selection',['pen','hand'].includes(S.tool)&&!textarea);
- if(!q.infinite)run(()=>mountText(host,q,S.pdf,S.zoom,enableReadingSelection));
+ if(!q.infinite){const pdf=S.pdf,zoom=S.zoom;run(()=>mountText(host,q,pdf,zoom,enableReadingSelection));}
  else host.querySelector('.ink-select')?.remove();
 }
-document.addEventListener('selectionchange',()=>{
- const btn=$('#pick-copy'),s=getSelection();
- if(btn)btn.hidden=!s||s.isCollapsed||!s.anchorNode?.parentElement?.closest('.ink-select,.rich-box:not(.editing)');
-});
+// Use the selected glyph boxes rather than the bounding box of the entire paragraph.
+function selectedLines(){
+ const s=getSelection();
+ if(!s?.rangeCount||s.isCollapsed)return;
+ const r=s.getRangeAt(0),layer=r.startContainer.parentElement?.closest('.ink-select');
+ if(!layer||!layer.contains(r.endContainer))return;
+ const q=layer.q,box=layer.getBoundingClientRect();
+ const rects=Array.from(r.getClientRects()).filter(b=>b.height>1&&b.width>0&&b.height<box.height*.8);
+ if(!rects.length)return;
+ return {layer,q,box,rects};
+}
+function markQuote(highlight){
+ const sel=selectedLines();
+ if(!sel)return;
+ const {layer,q,box,rects}=sel;
+ const zx=q.width/box.width,zy=q.height/box.height;
+ const before=pageSnapshot();
+ for(const b of rects){
+  const y=((highlight?(b.top+b.bottom)/2:b.bottom)-box.top)*zy;
+  q.annotations.push({id:uid(),type:highlight?'marker':'pen',width:highlight?clamp(b.height*zy,2,98):1.3,
+   color:highlight?S.marker:S.color,opacity:highlight?S.writing.high:1,square:true,
+   points:[{x:(b.left-box.left)*zx,y,p:1},{x:(b.right-box.left)*zx,y,p:1}]});
+ }
+ const g=layer.closest('.page-ghost');
+ getSelection().removeAllRanges();
+ if(g)swapActive(+g.dataset.index);
+ remember(before);redrawPage();
+}
+function positionQuote(){
+ const menu=$('#quote-actions');
+ if(!menu)return;
+ const sel=selectedLines();
+ menu.hidden=!sel;
+ if(!sel)return;
+ const b=sel.rects[0],ws=$('#workspace').getBoundingClientRect();
+ if(b.bottom<ws.top||b.top>ws.bottom){menu.hidden=true;return;}
+ const left=clamp((b.left+b.right-menu.offsetWidth)/2,8,innerWidth-menu.offsetWidth-8);
+ const above=b.top-menu.offsetHeight-8;
+ menu.style.left=left+'px';
+ menu.style.top=(above>ws.top?above:sel.rects.at(-1).bottom+8)+'px';
+}
+document.addEventListener('selectionchange',positionQuote);
+window.addEventListener('resize',positionQuote);
 document.addEventListener('copy',e=>{
  const s=getSelection();
  if(!s?.isCollapsed&&s?.anchorNode?.parentElement?.closest('.ink-select')){
@@ -345,7 +384,7 @@ function enableReadingSelection(root){
  root.addEventListener('pointerdown',e=>{
   if(e.button!==0||root.closest('.editing'))return;
   if(e.pointerType==='pen'||e.altKey){
-   e.stopPropagation();
+   getSelection().removeAllRanges();e.stopPropagation();
    if(root.closest('.page-ghost'))ghostPointerDown(e);else pointerDown(e);
    return;
   }
@@ -361,7 +400,7 @@ function enableReadingSelection(root){
   if(!root.hasPointerCapture(e.pointerId))root.setPointerCapture(e.pointerId);
   getSelection().setBaseAndExtent(drag.r.startContainer,drag.r.startOffset,r.startContainer,r.startOffset);
  });
- root.onpointerup=root.onpointercancel=()=>{drag=null;};
+ root.onpointerup=root.onpointercancel=()=>{drag=null;positionQuote();};
  root.ondragstart=e=>e.preventDefault();
  root.oncontextmenu=e=>{
   if(root.closest('.editing'))return;
@@ -399,11 +438,12 @@ async function resizeReader(delta){
 function renderEditor(){
  extUnmount();const d=doc();
  view.innerHTML=`<main class="editor">${titlebar(['home','返回笔记库'],`<button class="icon-btn" data-action="undo" title="撤销 (Ctrl Z)" aria-label="撤销">${icon('undo')}</button><button class="icon-btn" data-action="redo" title="重做 (Ctrl Shift Z)" aria-label="重做">${icon('redo')}</button><span class="bar-sep"></span><label class="icon-toggle" title="仅用笔书写：开启后只有触控笔能书写，手指用于滚动"><input type="checkbox" id="pen-only" ${S.penOnly?'checked':''} aria-label="仅用笔书写">${icon('pen')}</label><button class="icon-btn" data-action="date" title="在当前页插入日期" aria-label="插入日期">${icon('date-add')}</button><button class="icon-btn comment-pane-toggle" data-action="comments" title="页面批注" aria-label="页面批注">${icon('comment')}<span class="count-badge" id="comment-count">${roots(page()).length}</span></button><button class="icon-btn" data-action="find" title="查找原文与批注 (Ctrl F)" aria-label="查找">${icon('search')}</button><button class="btn tonal" data-action="export" title="导出 PDF 或备份 (Ctrl Shift E)">${icon('download')}<span class="btn-label">导出</span></button><button class="icon-btn" data-action="editor-menu" title="页面与笔记操作" aria-label="更多操作">${icon('more-v')}</button>`,`<button class="icon-btn ${S.sidebar?'on':''}" data-action="toggle-sidebar" title="页面缩略图" aria-label="页面缩略图" aria-pressed="${S.sidebar}">${icon('pages')}</button>`)}
+ <div id="quote-actions" role="toolbar" aria-label="选中文字" hidden><button id="pick-copy" data-action="pick-copy">复制</button><button id="quote-mark" data-action="quote-mark">高亮</button><button data-action="quote-line">下划线</button></div>
  <div class="editor-body">
   <aside class="page-sidebar ${S.sidebar?'':'collapsed'}" aria-label="页面"><div class="page-side-title"><select id="thumb-filter" aria-label="页面筛选"><option value="all">全部页面</option><option value="bookmark">书签页</option></select><span class="spacer"></span><span class="count-badge" id="side-page-count">${d.pages.length}</span></div><div class="page-thumbs" id="page-thumbs"></div><div class="page-side-bottom"><button class="btn tonal block" data-action="add-page">${icon('plus')}添加页面</button></div></aside>
   <div class="stage" data-dock="${S.toolbarDock}">
    <section class="canvas-workspace" id="workspace" aria-label="文档书写区域"><div class="page-wrapper" id="page-wrapper"><canvas class="pdf-canvas" id="pdf-canvas"></canvas><canvas class="ink-canvas" id="ink-canvas" data-tool="${S.tool}" aria-label="批注画布"></canvas><div class="rich-layer" id="rich-layer"></div><div class="page-loading" id="page-loading"><i class="loading-inline"></i><span>正在准备这一页…</span></div></div></section>
-   <div class="page-controls ${S.sidebar?'':'no-sidebar'}" role="group" aria-label="页面与缩放"><button id="pick-copy" hidden data-action="pick-copy">复制</button>${readerControls(d)}<button class="icon-btn gx-append" data-action="add-page" title="在当前页后添加同样纸张的新页" aria-label="添加页面">${icon('plus')}</button><button class="icon-btn" data-action="prev" title="上一页 (PageUp)" aria-label="上一页">${icon('left')}</button><button class="page-counter" data-action="jump" id="page-counter" title="跳到指定页">1 / ${d.pages.length}</button><button class="icon-btn" data-action="next" title="下一页 (PageDown)" aria-label="下一页">${icon('chevron')}</button><span class="pc-sep"></span><button class="icon-btn" data-action="zoom-out" title="缩小 (Ctrl 滚轮)" aria-label="缩小">${icon('minus')}</button><button class="zoom-value" data-action="fit" id="zoom-value" title="适合宽度">100%</button><button class="icon-btn" data-action="zoom-in" title="放大 (Ctrl 滚轮)" aria-label="放大">${icon('plus')}</button><button class="icon-btn" data-action="fit" title="适合宽度" aria-label="适合宽度">${icon('fit')}</button><span class="pc-sep"></span><button class="icon-btn scroll-mode-btn" data-action="scroll-mode" title="${scrollModeTitle()}" aria-label="翻页方式">${icon(S.scrollMode==='single'?'single-page':'continuous')}</button></div>
+   <div class="page-controls ${S.sidebar?'':'no-sidebar'}" role="group" aria-label="页面与缩放">${readerControls(d)}<button class="icon-btn gx-append" data-action="add-page" title="在当前页后添加同样纸张的新页" aria-label="添加页面">${icon('plus')}</button><button class="icon-btn" data-action="prev" title="上一页 (PageUp)" aria-label="上一页">${icon('left')}</button><button class="page-counter" data-action="jump" id="page-counter" title="跳到指定页">1 / ${d.pages.length}</button><button class="icon-btn" data-action="next" title="下一页 (PageDown)" aria-label="下一页">${icon('chevron')}</button><span class="pc-sep"></span><button class="icon-btn" data-action="zoom-out" title="缩小 (Ctrl 滚轮)" aria-label="缩小">${icon('minus')}</button><button class="zoom-value" data-action="fit" id="zoom-value" title="适合宽度">100%</button><button class="icon-btn" data-action="zoom-in" title="放大 (Ctrl 滚轮)" aria-label="放大">${icon('plus')}</button><button class="icon-btn" data-action="fit" title="适合宽度" aria-label="适合宽度">${icon('fit')}</button><span class="pc-sep"></span><button class="icon-btn scroll-mode-btn" data-action="scroll-mode" title="${scrollModeTitle()}" aria-label="翻页方式">${icon(S.scrollMode==='single'?'single-page':'continuous')}</button></div>
    <div class="selection-bar" id="selection-bar" role="toolbar" aria-label="所选内容" hidden><span class="sel-count"></span><button class="icon-btn" data-action="sel-copy" data-needs-selection title="复制 (Ctrl C)" aria-label="复制">${icon('copy')}</button><button class="icon-btn" data-action="sel-cut" data-needs-selection title="剪切 (Ctrl X)" aria-label="剪切">${icon('cut')}</button><button class="icon-btn" data-action="sel-dup" data-needs-selection title="复制一份 (Ctrl D)" aria-label="复制一份">${icon('duplicate')}</button><button class="icon-btn" data-action="sel-paste" title="粘贴 (Ctrl V)" aria-label="粘贴">${icon('paste')}</button><button class="icon-btn" data-action="sel-delete" data-needs-selection title="删除 (Delete)" aria-label="删除">${icon('trash')}</button></div>
    <div class="toolbar" role="toolbar" aria-label="书写工具">
     <button class="tb-handle" type="button" title="拖动可以把工具栏放到底部、顶部、左侧或右侧，双击回到底部" aria-label="移动工具栏：按方向键选择位置">${icon('drag')}</button>
@@ -420,7 +460,8 @@ function renderEditor(){
   <aside class="comments-panel" id="comments-panel" hidden></aside>
  </div>
  <span id="tool-hint" class="visually-hidden" aria-live="polite"></span></main>`;
- $('#pick-copy').onmousedown=e=>e.preventDefault();
+ $('#quote-actions').onmousedown=e=>e.preventDefault();
+ $('#workspace').addEventListener('scroll',positionQuote,{passive:true});
  ruler=installRuler($('.stage'),()=>S.zoom);
  const sizeBtn=document.createElement('button');sizeBtn.textContent='图片大小';sizeBtn.dataset.action='picture-size';sizeBtn.className='mode-chip';sizeBtn.hidden=true;$('#selection-bar').append(sizeBtn);
  refreshTitle();bindTabRename();renderThumbList();refreshTools();refreshHistory();status();renderComments();
@@ -920,6 +961,15 @@ function autoMath(root){
 function insertRichHtml(inner,html){
  inner.focus({preventScroll:true});document.execCommand('insertHTML',false,html);renderMath(inner);
 }
+function insertPlain(inner,text){
+ const selection=getSelection();
+ if(!text||!inner.isContentEditable)return;
+ // A replacement must not inherit emphasis from the source text it just replaced.
+ if(selection.rangeCount&&!selection.isCollapsed&&inner.contains(selection.anchorNode)&&inner.contains(selection.focusNode)){
+  document.execCommand('removeFormat');
+ }
+ document.execCommand('insertText',false,text);
+}
 function bindRichEditor(el,inner){
  inner.onkeydown=e=>{e.stopPropagation();
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='v'&&textarea)textarea.pastePlain=e.shiftKey;
@@ -930,7 +980,7 @@ function bindRichEditor(el,inner){
  inner.onpaste=e=>{
   e.preventDefault();e.stopPropagation();
   const dt=e.clipboardData,html=dt.getData('text/html'),text=dt.getData('text/plain');
-  if(textarea?.pastePlain){textarea.pastePlain=false;document.execCommand('insertText',false,text);return;}
+  if(textarea?.pastePlain){textarea.pastePlain=false;insertPlain(inner,text);return;}
   insertRichHtml(inner,html&&html.trim()?sanitizeHtml(html):textToHtml(text));
  };
  inner.ondrop=e=>{e.preventDefault();e.stopPropagation();const drop=captureDrop(e.dataTransfer);caretAt(e.clientX,e.clientY);const range=getSelection().rangeCount?getSelection().getRangeAt(0).cloneRange():null;run(async()=>{const html=await richFromDrop(drop);if(!html||!textarea)return;inner.focus({preventScroll:true});if(range){const s=getSelection();s.removeAllRanges();s.addRange(range);}insertRichHtml(inner,html);});};
@@ -989,7 +1039,7 @@ async function pasteInto(inner,plain){
   if(!inner.isConnected||!inner.isContentEditable)return;
   for(const item of data){
    if(!plain&&item.types.includes('text/html')){insertRichHtml(inner,sanitizeHtml(await (await item.getType('text/html')).text()));return;}
-   if(item.types.includes('text/plain')){document.execCommand('insertText',false,await (await item.getType('text/plain')).text());return;}
+   if(item.types.includes('text/plain')){insertPlain(inner,await (await item.getType('text/plain')).text());return;}
   }
  }catch{toast(plain?'按 Ctrl+Shift+V 粘贴纯文本':'按 Ctrl+V 保留格式粘贴');}
 }
@@ -2332,7 +2382,7 @@ const handlers={
  'folder-fold':b=>{const p=b.dataset.value;S.folded.has(p)?S.folded.delete(p):S.folded.add(p);renderLibrary();},
  'guide':async()=>{let d=S.docs.find(x=>x.guide);if(!d){d=makeGuide();await store.save(d);S.docs.push(d);}await openDoc(d.id);},
  'doc-menu':b=>showDocMenu(b.dataset.id),'rename':()=>renameDoc(),'settings':settings,'help':showHelp,'plugins':()=>pluginManager(),'plugin-tile':b=>{const i=b.dataset.id.indexOf(':'),t=P.tiles().find(x=>x.pluginId===b.dataset.id.slice(0,i)&&x.id===b.dataset.id.slice(i+1));return t?.run();},'plugin-newcard':b=>P.categories().find(x=>x.id===b.dataset.id)?.newCard?.run(),
- 'pick-copy':copyReading,'smaller':()=>resizeReader(-2),'larger':()=>resizeReader(2),'ruler':()=>ruler?.toggle(),'toolbox':toolsPopover,'picture-size':resizePicture,
+ 'pick-copy':copyReading,'quote-mark':()=>markQuote(true),'quote-line':()=>markQuote(false),'smaller':()=>resizeReader(-2),'larger':()=>resizeReader(2),'ruler':()=>ruler?.toggle(),'toolbox':toolsPopover,'picture-size':resizePicture,
  'tool':b=>{if(S.tool===b.dataset.value&&['pen','eraser','marker','rect','text'].includes(S.tool))return toolsPopover(b);finishText();if(b.dataset.value==='comment'&&S.selection.size){const box=selectionBounds();startThreadAt({x:box.x+box.w+16,y:Math.max(12,box.y)},[...S.selection]);}S.tool=b.dataset.value;S.selection.clear();refreshTools();drawInk();},
  'color':b=>{if(S.tool==='marker')S.marker=b.dataset.value;else S.color=b.dataset.value;refreshTools();},
  'toggle-sidebar':b=>{setTimeout(alignGlobalBar,320);S.sidebar=!S.sidebar;$('.page-sidebar').classList.toggle('collapsed',!S.sidebar);$('.page-controls').classList.toggle('no-sidebar',!S.sidebar);b.classList.toggle('on',S.sidebar);b.setAttribute('aria-pressed',S.sidebar);if(page()?.infinite)requestAnimationFrame(()=>paintInfinite(false));},
@@ -2379,7 +2429,7 @@ window.addEventListener('keydown',e=>{
   if(ctrl&&!e.shiftKey){if(key==='c'||key==='x'||key==='v')return;if(key==='d'){e.preventDefault();if(copySelection(false,true))pasteClipboard();return;}if(key==='a'){e.preventDefault();selectAll();return;}}
   if(!ctrl&&!e.altKey){const tool={p:'pen',h:'marker',e:'eraser',t:'text',r:'rect',l:'lasso',v:'hand',c:'comment'}[key];if(tool){if(tool==='eraser'&&S.tool==='eraser'){S.eraserMode=S.eraserMode==='partial'?'stroke':'partial';run(()=>store.setSetting('eraserMode',S.eraserMode));toast(S.eraserMode==='partial'?'局部擦除：只擦掉经过的部分':'整笔擦除：碰到就删除整条笔迹');}S.tool=tool;S.selection.clear();refreshTools();drawInk();return;}}
   if((key==='delete'||key==='backspace')&&S.selection.size){e.preventDefault();deleteSelection();}
-  if(key==='escape'){S.selection.clear();drawInk();}if(key==='pagedown'||(page().reading&&key==='arrowright'&&!e.shiftKey)){e.preventDefault();run(()=>goPage(S.page+1));}if(key==='pageup'||(page().reading&&key==='arrowleft'&&!e.shiftKey)){e.preventDefault();run(()=>goPage(S.page-1));}
+  if(key==='escape'){getSelection().removeAllRanges();S.selection.clear();drawInk();}if(key==='pagedown'||(page().reading&&key==='arrowright'&&!e.shiftKey)){e.preventDefault();run(()=>goPage(S.page+1));}if(key==='pageup'||(page().reading&&key==='arrowleft'&&!e.shiftKey)){e.preventDefault();run(()=>goPage(S.page-1));}
  }
 });
 const CLIP_TYPE='application/x-inknote-items';
