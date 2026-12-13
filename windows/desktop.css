@@ -142,3 +142,20 @@ body .gx-ruler[hidden],.editor [data-action=add-page][hidden],.editor [data-acti
 
 .rich-box.gx-body .rich-resize,.rich-box.gx-body .rich-grip{display:none!important}
 .gx-tools p{font-size:13px;line-height:1.6;color:var(--gx-sub)}
+.ink-select{position:absolute;inset:0;z-index:21;overflow:hidden}
+.ink-select,.ink-select *,.book-flow,.book-flow *{user-select:text!important;-webkit-user-select:text!important;cursor:text}
+.ink-select *{color:transparent!important;transform-origin:0 0!important;background:transparent!important}
+.ink-select>span{position:absolute;white-space:pre;line-height:1!important}
+.ink-select *::selection{color:transparent;background:#3996e858!important}
+#pick-text,#book-aa{padding:5px 8px;color:var(--gx-blue);white-space:nowrap;border-radius:7px}
+#pick-text[aria-pressed=true],#book-aa{background:var(--gx-soft)}
+dialog.book-window[open]{display:flex;flex-direction:column;position:fixed;inset:0;margin:auto;width:100vw;height:100vh;max-width:none;max-height:none;background:var(--gx-bg);color:var(--gx-ink);border:none;border-radius:0;padding:0;overflow:hidden}
+.book-window header,.book-window footer{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px;background:var(--gx-side)}
+.book-window strong{max-width:40vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.book-window button,.book-window select{color:var(--gx-blue);background:var(--gx-bg);padding:8px 13px;border-radius:8px}
+.book-flow{position:relative;margin:28px auto;flex:1;min-height:0;width:min(760px,86vw);overflow:hidden;column-count:1;column-fill:auto;column-gap:0;line-height:1.8;outline:none;overflow-wrap:anywhere;white-space:normal;font-family:Georgia,"Microsoft YaHei",serif}
+.book-flow.scrolling{column-count:auto;overflow-y:auto}
+.book-flow p,.book-flow h2{margin:0 4% .75em;white-space:pre-wrap}
+.book-flow img{display:block;max-width:94%;max-height:65vh;margin:auto}
+.book-flow [data-page]{display:block;height:0}
+.book-flow ::selection{background:#97d2ff;color:#142330}
