@@ -69,7 +69,13 @@ with sync_playwright() as pw:
   shot('highlight')
   act('undo');p.wait_for_timeout(450)
   assert not inked()
-  write_over_text(box);shot('pdf-pen');act('home');p.wait_for_selector('.gx-new')
+  write_over_text(box);shot('pdf-pen')
+  act('bookmarks');click('#bookmark-current');p.wait_for_selector('.thumb-bookmark')
+  shot('bookmarks')
+  click('[data-action=tool][data-value=pointer]')
+  expect(p.locator('#ink-canvas')).to_have_attribute('data-tool','pointer')
+  click('[data-action=tool][data-value=pen]')
+  act('home');p.wait_for_selector('.gx-new')
   cards=p.locator('.gx-record')
   assert cards.count()>=2
   a=cards.first.bounding_box();b2=cards.nth(1).bounding_box()
@@ -82,12 +88,11 @@ with sync_playwright() as pw:
   act('theme');click('[data-theme-preset=coral]');click('#glass-switch')
   click('[data-theme-mode=dark]');p.keyboard.press('Escape')
   shot('dark');act('theme');click('[data-theme-mode=light]');p.keyboard.press('Escape')
-  act('settings');assert p.locator('#settings-plugins').count()==0
-  p.keyboard.press('Escape')
+  act('settings');p.wait_for_selector('#settings-theme');assert p.locator('#settings-plugins').count()==0
   print('Selectable PDF, reader type size and page turning passed',flush=True)
   modules=('infinite','free','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]
-  act('settings');click('#gx-manage')
+  click('#gx-manage')
   with p.expect_file_chooser() as choose:click('#gx-pick')
   choose.value.set_files([str(f) for f in files])
   p.wait_for_selector('.gx-checks label:nth-child(4)')

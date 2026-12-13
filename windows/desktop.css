@@ -194,3 +194,9 @@ body .reader-only .toolbar,.reader-only .icon-toggle,.reader-only [data-action=d
 :root[data-glass=yes] body #view .editor .titlebar{background:linear-gradient(115deg,color-mix(in srgb,var(--gx-bar) 80%,transparent),var(--gx-bar));backdrop-filter:blur(18px)}
 :root[data-glass=no] :is(.gx-popover,.gx-tools,#modal::backdrop){backdrop-filter:none}
 .gx-cover.gx-read,.gx-cover.gx-bound[style*="#3669ab"]{--hue:var(--gx-bar)!important}
+
+#bookmark-current{padding:8px;margin:0 10px 8px;border-radius:8px;color:var(--gx-blue);background:var(--gx-soft)}
+#bookmark-current[hidden]{display:none!important}
+body .reader-only .page-side-bottom{display:none}
+body .reader-only .stage[data-dock=top] .canvas-workspace{padding-top:22px}
+:root[data-glass=no] body #modal::backdrop{backdrop-filter:none}

@@ -30,7 +30,7 @@ function entry(d,detail,kind,relative){
  return `<article tabindex="0" role="button" data-action="open" data-id="${E(d.id)}" aria-label="打开 ${E(d.title)}" class="gx-record">
  <div class="gx-cover gx-${style} gx-${texture}" style="--hue:${hue}">
  ${d.favorite?'<i>★</i>':''}<span>${glyph(mark)}<strong>${E(d.title)}</strong></span></div>
- <div class="gx-info"><h3>${E(d.title)}</h3><small>${E(detail?.hit||((kind.missing?'需要插件 · ':'')+kind.label+' · '+relative(d.updatedAt)))}</small></div>
+ <div class="gx-info"><h3>${E(d.title)}</h3><small>${E(detail?.hit||((kind.missing?'旧版文档 · ':'')+kind.label+' · '+relative(d.updatedAt)))}</small></div>
  <button class="gx-options" title="更多操作" aria-label="${E(d.title)} 的更多操作" data-action="doc-menu" data-id="${E(d.id)}">${glyph('down')}</button></article>`;
 }
 export function library({state:s,items,matches,nav,inView,title,typeInfo,relative}){
@@ -108,6 +108,7 @@ export function bindSelection(area,onBatch){
   removeMenu();
   const card=item(e);
   start={x:e.clientX,y:e.clientY,card,base:e.ctrlKey||e.metaKey?new Set(picked):new Set()};
+  if(!anchor&&card)anchor=card;
   if(e.shiftKey&&card&&anchor){
    const a=cards.indexOf(anchor),b=cards.indexOf(card);
    picked=new Set(cards.slice(Math.min(a,b),Math.max(a,b)+1));

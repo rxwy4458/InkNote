@@ -1,10 +1,17 @@
-# 墨页 InkNote 1.1.3
+# 墨页 InkNote 1.1.4
 
-[下载 Windows x64 安装包](https://github.com/rxwy4458/InkNote/releases/download/v1.1.3/InkNote-Setup-1.1.3-x64.exe) · [下载 Android ARM64-v8a](https://github.com/rxwy4458/InkNote/releases/download/v1.1.3/InkNote-1.1.3-arm64-v8a.apk) · [版本说明与校验值](https://github.com/rxwy4458/InkNote/releases/tag/v1.1.3)
+[下载 Windows x64 安装包](https://github.com/rxwy4458/InkNote/releases/download/v1.1.4/InkNote-Setup-1.1.4-x64.exe) · [下载 Android ARM64-v8a](https://github.com/rxwy4458/InkNote/releases/download/v1.1.4/InkNote-1.1.4-arm64-v8a.apk) · [版本说明与校验值](https://github.com/rxwy4458/InkNote/releases/tag/v1.1.4)
 
-[二维画布插件](https://github.com/rxwy4458/InkNote/releases/download/v1.1.3/InkNote-Matrix-1.1.0.inkplugin)
+## 1.1.4 使用说明
 
-## 1.1.3 操作指南
+- Android 和 Windows 只显示浅色、深色两种外观。液态玻璃单独开关，主色会应用到标签栏、工具栏和文档库。旧版 OLED 切换为深色。Android 12 以下可用半透明效果，背景模糊需要 Android 12 或更高版本。
+- 进入笔记或 PDF 后点书签图标，侧栏直接显示书签列表，可添加书签或跳到指定页。Android 顶栏移除了粘贴图标，文本编辑菜单仍有粘贴选项。
+- Windows 笔栏增加箭头，快捷键 A。拖动选择文字，单击或框选画布对象。手形工具用于拖动页面。PDF 和普通笔记保留手写。
+- 可调字号的电子书隐藏书写工具，旧笔迹保留。电脑上拖选后可以复制、高亮和加下划线，手机上长按后拖动手柄选词复制。
+- Windows 文档库支持拖框多选和 Ctrl 加选。右键可批量移动、收藏、取消收藏或删除。批量删除选中的文件夹会同时删除其中的文档和子文件夹，确认框会列出文档数量。
+- 二维画布、讨论帖和阅读器直接内置。已移除外部插件安装与管理。模板导入导出在设置里的模板管理中。旧版第三方扩展专用文档需要用旧版软件打开。
+
+## 1.1.3 历史操作说明（电子书书写功能已在 1.1.4 移除）
 
 - Windows 打开 PDF 或电子书，鼠标直接拖选正文，选区旁会出现「复制」「高亮」「下划线」，也可用 Ctrl+C。手写笔可直接在字上写，鼠标在空白处可用画笔，按住 Alt 也能在文字上落笔。扫描图像需要先做文字识别。
 - 电子书页码旁的 A− 和 A＋会重新分页，支持方向键、单页翻页和连续滚动。字号变化时会按原文位置移动笔迹、书签和评论。跨行手绘内容可能错位，可用 Ctrl+Z 撤销。原来的书和批注仍可打开。
@@ -34,7 +41,7 @@
 
 Windows 的「我的文档」是根目录。在文件夹中新建内容会自动放进当前目录。点文件夹旁的「…」可以创建子文件夹、改名、移动或删除。删除文件夹会将笔记和子文件夹移到上一级。搜索可从根目录查找全部笔记。
 
-两端均可直接新建二维模板画布。横向切换模板，纵向切换图层。锁定层保持可见，分叉复制锁定层，合并将草稿写入锁定层。Windows 在设置的插件管理中从文件安装，Android 在偏好设置的「二维画布插件」中导入。导入后新建画布试用线稿、配色和三层预设。Android 读取包内 mobile.json 的预设。插件沿用 1.1.0 格式，已安装的用户可直接使用。运行 python3 scripts/matrix-package.py 可生成安装包和供旧版兼容用的网页资源。
+两端均可直接新建二维模板画布。横向切换模板，纵向切换图层。锁定层保持可见，分叉复制锁定层，合并将草稿写入锁定层。
 
 文档库中点「新建」，选择笔记本、快速笔记、自由笔记、讨论帖或无限画布。自由笔记保留左上边界，向右下延伸。无限画布可向四周扩展。纸纹提供空白、横线、方格和点阵。
 

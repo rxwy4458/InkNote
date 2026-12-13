@@ -33,6 +33,8 @@
     "files": [
       "app/**/*",
       "desktop/**/*",
+      "!desktop/plugins.cjs",
+      "!app/plugin-sdk/**/*",
       "windows/**/*",
       "package.json"
     ],
