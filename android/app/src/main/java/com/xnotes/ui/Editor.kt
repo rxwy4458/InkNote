@@ -1587,7 +1587,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         withPdfSelectionText { text ->
             val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                 as? android.content.ClipboardManager ?: return@withPdfSelectionText
-            runCatching { cm.setPrimaryClip(RichClip.copy(flow,sel,text)) }
+            runCatching { cm.setPrimaryClip(android.content.ClipData.newPlainText("PDF", text)) }
         }
         pdfText.clear()
     }
