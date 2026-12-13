@@ -428,7 +428,7 @@ internal fun GoodnotesToolButtonIcon(
     val palette = LocalPalette.current
     val bar = LocalBar.current
     val accent = palette.accent.toComposeColor()
-    val pillFill = if (palette.isDark) Color(0xFF304F72) else Color(0xFFDFECFD)
+    val pillFill = accent.copy(alpha = 0.16f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(

@@ -164,9 +164,13 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     val measurer = rememberTextMeasurer()
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
-    val panel = if (palette.isDark) Color(0xFF122238) else Color(0xFF174F88)
+    val glass = editor.glassLook
+    val panel = palette.accent.toComposeColor().copy(alpha = if (glass.on) .74f + .22f * glass.level else 1f)
+    val chrome = if (glass.on) Modifier.background(Brush.verticalGradient(listOf(
+        panel.copy(alpha = .92f), panel, panel.copy(alpha = .98f)
+    ))) else Modifier.background(panel)
 
-    BoxWithConstraints(Modifier.fillMaxWidth().height(STRIP_H).background(panel)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(STRIP_H).then(chrome)) {
         val wide = maxWidth >= 820.dp
         val trayLimit = if (wide) maxWidth * 0.25f else (maxWidth * 0.17f).coerceAtLeast(36.dp)
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -228,7 +232,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 val frame = StripFrame(strip, units, widths, placed, closable, scroll, width, overflow)
                 val frameNow = rememberUpdatedState(frame)
 
-                val selBg = if (palette.isDark) Color(0xFF263B54) else Color.White
+                val selBg = palette.panel.toComposeColor()
                 val selDim = selBg.copy(alpha = 0.80f)
                 val tabShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
                 val curPair = if (strip.split) placed.units.firstOrNull { it.ids.size == 2 && it.ids[0] == strip.a && it.ids[1] == strip.b } else null
@@ -443,8 +447,8 @@ private fun StripTab(
     modifier: Modifier,
 ) {
     val palette = LocalPalette.current
-    val fg = if (lit) palette.text.toComposeColor() else Color.White.copy(alpha = 0.90f)
-    val iconTint = if (current) (if (palette.isDark) Color(0xFF94C7FF) else Color(0xFF1266C3)) else fg
+    val fg = if (lit) palette.text.toComposeColor() else palette.onAccent.toComposeColor().copy(alpha = 0.94f)
+    val iconTint = if (current) palette.accent.toComposeColor() else fg
     BoxWithConstraints(modifier.padding(top = 3.dp).semantics { contentDescription = description }) {
         val showIcon = maxWidth >= 90.dp
         val showChevron = current && maxWidth >= 142.dp

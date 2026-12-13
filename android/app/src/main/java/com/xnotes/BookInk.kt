@@ -24,7 +24,7 @@ class BookInk(private val body: TextView) : View(body.context) {
     private var start = 0
     private var live: Mark? = null
     private var pointer = -1
-    var finger = false
+    var readOnly = false
     private val path = Path()
 
     fun open(key: String) {
@@ -89,10 +89,11 @@ class BookInk(private val body: TextView) : View(body.context) {
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (readOnly) return false
         val layout = body.layout ?: return false
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             val type = e.getToolType(0)
-            if (file == null || body.text.isEmpty() || (type != MotionEvent.TOOL_TYPE_STYLUS && !finger)) return false
+            if (file == null || body.text.isEmpty() || type != MotionEvent.TOOL_TYPE_STYLUS) return false
             pointer = e.getPointerId(0)
             val line = layout.getLineForVertical(e.y.toInt() + body.scrollY)
             val pos = layout.getOffsetForHorizontal(line, e.x + body.scrollX)

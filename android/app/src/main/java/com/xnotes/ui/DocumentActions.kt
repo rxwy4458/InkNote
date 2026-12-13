@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.toComposeColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -29,11 +31,11 @@ internal fun DocumentAction(
     Tooltip(label) {
         Box(
             Modifier.size(STRIP_H).clip(RoundedCornerShape(9.dp))
-                .background(if (selected) Color.White.copy(alpha = 0.20f) else Color.Transparent)
+                .background(if (selected) LocalPalette.current.onAccent.toComposeColor().copy(alpha = 0.20f) else Color.Transparent)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.45f), modifier = Modifier.size(21.dp))
+            Icon(icon, label, tint = LocalPalette.current.onAccent.toComposeColor().copy(alpha = if (enabled) 1f else 0.45f), modifier = Modifier.size(21.dp))
         }
     }
 }
@@ -47,17 +49,20 @@ internal fun DocumentActions(pane: Editor, wide: Boolean) {
         pane.bookmarks.any { it.page == page }
     }
     val bookmarkIcon = if (marked) XnotesIcons.bookmarkFilled else XnotesIcons.bookmark
-    val bookmarkLabel = stringResource(if (marked) R.string.gn_remove_bookmark else R.string.add_bookmark)
+    val bookmarkLabel = stringResource(R.string.bookmarks)
+    fun openBookmarks() {
+        pane.sidePanelTab = SidePanelTab.BOOKMARKS
+        pane.sidebarVisible = true
+    }
     val modeIcon = if (pane.readOnly) XnotesIcons.edit else XnotesIcons.bookOpen
     val modeLabel = stringResource(if (pane.readOnly) R.string.gn_edit else R.string.read_only)
     val canRead = pane.readOnly || pane.canReadOnly
     if (wide) {
         if (!pane.hasPdf) DocumentAction(XnotesIcons.textSelect, "选取文字") { pane.selectDocumentText() }
-        if (!pane.readOnly) DocumentAction(XnotesIcons.copy, "粘贴文字") { pane.pasteDocumentText() }
         DocumentAction(XnotesIcons.sidebar, stringResource(R.string.side_panel), pane.sidebarVisible) { pane.toggleSidebar() }
         DocumentAction(XnotesIcons.search, stringResource(R.string.search), pane.searchOpen) { pane.toggleSearch() }
         DocumentAction(modeIcon, modeLabel, pane.readOnly, canRead) { pane.toggleReadOnly() }
-        DocumentAction(bookmarkIcon, bookmarkLabel, marked, page in 0 until pane.pageCount) { pane.toggleBookmark(pane.pageIndex) }
+        DocumentAction(bookmarkIcon, bookmarkLabel, marked, page in 0 until pane.pageCount) { openBookmarks() }
         if (!pane.readOnly) DocumentAction(XnotesIcons.page, stringResource(R.string.add_page)) { pane.addPage() }
     } else {
         var expandedMenu by remember(pane) { mutableStateOf(false) }
@@ -65,13 +70,12 @@ internal fun DocumentActions(pane: Editor, wide: Boolean) {
             DocumentAction(XnotesIcons.pages, stringResource(R.string.gn_document_actions), expandedMenu) { expandedMenu = true }
             DropdownMenu(expanded = expandedMenu, onDismissRequest = { expandedMenu = false }) {
                 if (!pane.hasPdf) MenuItem("选取文字", XnotesIcons.textSelect) { expandedMenu = false; pane.selectDocumentText() }
-                if (!pane.readOnly) MenuItem("粘贴文字", XnotesIcons.copy) { expandedMenu = false; pane.pasteDocumentText() }
                 MenuItem(stringResource(R.string.side_panel), XnotesIcons.sidebar) { expandedMenu = false; pane.toggleSidebar() }
                 MenuItem(stringResource(R.string.search), XnotesIcons.search) { expandedMenu = false; pane.toggleSearch() }
                 MenuItem(modeLabel, modeIcon, enabled = canRead) { expandedMenu = false; pane.toggleReadOnly() }
                 MenuItem(bookmarkLabel, bookmarkIcon, enabled = page in 0 until pane.pageCount) {
                     expandedMenu = false
-                    pane.toggleBookmark(pane.pageIndex)
+                    openBookmarks()
                 }
                 if (!pane.readOnly) MenuItem(stringResource(R.string.add_page), XnotesIcons.page) { expandedMenu = false; pane.addPage() }
             }

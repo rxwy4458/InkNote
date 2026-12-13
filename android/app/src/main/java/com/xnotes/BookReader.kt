@@ -30,11 +30,11 @@ class BookReader : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         size=prefs.getInt("size",19)
-        val blue=0xff154e90.toInt()
-        val surface=0xffeef4fb.toInt()
+        val blue=prefs.getInt("chrome",0xff154e90.toInt())
+        val surface=prefs.getInt("panel",0xffeef4fb.toInt())
         val root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setBackgroundColor(0xfffcfbf6.toInt())
+            setBackgroundColor(prefs.getInt("paper",0xfffcfbf6.toInt()))
             setOnApplyWindowInsetsListener { v,i ->
                 v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom); i
             }
@@ -70,13 +70,14 @@ class BookReader : Activity() {
             addView(label,LinearLayout.LayoutParams(0,-2,.55f))
             action("A＋"){ adjust(2) }
         }
-        body.setTextIsSelectable(true);body.setTextColor(0xff1c324a.toInt());body.setLineSpacing(0f,1.35f)
+        body.setTextIsSelectable(true);body.setTextColor(prefs.getInt("inkColor",0xff1c324a.toInt()));body.setLineSpacing(0f,1.35f)
         body.includeFontPadding=false;body.breakStrategy=Layout.BREAK_STRATEGY_SIMPLE
         body.text="打开 EPUB、TXT、MOBI 或 AZW 系列电子书"
         val m=(18*resources.displayMetrics.density).toInt()
         val frame = FrameLayout(this)
         frame.addView(body,-1,-1)
         frame.addView(ink,-1,-1)
+        ink.readOnly=true
         body.setOnScrollChangeListener { _,_,_,_,_ -> ink.invalidate() }
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f).apply { setMargins(m,m,m,m) })
         row().apply {
@@ -86,22 +87,8 @@ class BookReader : Activity() {
             counter.textSize=12f
             addView(counter,LinearLayout.LayoutParams(0,-2,1.45f))
             action("下一页"){ show(index+1) }
-            val draw = Button(this@BookReader).apply {
-                text="指写";contentDescription="用手指书写，手写笔可直接落笔";setPadding(0,0,0,0);setTextColor(0xff145aab.toInt());setBackgroundColor(0xffeef4fb.toInt())
-                setOnClickListener {
-                    ink.finger = !ink.finger
-                    text = if (ink.finger) "完成" else "指写"
-                    setBackgroundColor(if (ink.finger) 0xffc3dfff.toInt() else 0xffeef4fb.toInt())
-                }
-            }
-            addView(draw, LinearLayout.LayoutParams(0,-2,1f))
-            action("撤销"){ ink.undo() }
         }
         setContentView(root)
-        if(!prefs.getBoolean("inkHint",false)){
-            Toast.makeText(this,"长按选字，手写笔可直接写。点「指写」用手指批注。",Toast.LENGTH_LONG).show()
-            prefs.edit().putBoolean("inkHint",true).apply()
-        }
         body.addOnLayoutChangeListener { _,l,t,r,b,ol,ot,oright,ob -> if(r-l!=oright-ol||b-t!=ob-ot)paginate() }
         val uri=prefs.getString("last",null)
         if(uri==null)choose() else load(Uri.parse(uri))

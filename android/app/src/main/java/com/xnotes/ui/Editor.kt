@@ -3110,6 +3110,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     private fun applyPagePrefsToState(p: Preferences) {
         palette = buildPalette(p)
+        appContext.getSharedPreferences("reader",0).edit()
+            .putInt("chrome",palette.accent.toArgb()).putInt("panel",palette.panel.toArgb())
+            .putInt("paper",palette.bg.toArgb()).putInt("inkColor",palette.text.toArgb()).apply()
         com.xnotes.platform.AppNightMode.follow(appContext, p.uiAppearance)
         useSwatchesFor(dark = resolvedAppearance(p) != "light")
         cornerStyle = p.cornerStyle

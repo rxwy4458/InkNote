@@ -23,9 +23,9 @@ android {
         applicationId = "com.goodnotesx.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 111
+        versionCode = 112
         testInstrumentationRunner = "com.xnotes.StudySmoke"
-        versionName = "1.1.3"
+        versionName = "1.1.4"
     }
 
     // Prebuilt JNI libraries cover all three targets. Rebuild them only when editing the C/C++ sources.
