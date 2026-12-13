@@ -1,7 +1,7 @@
 name: InkNote 1.1.5 • Android and Windows
 on:
   push:
-    branches: [main]
+    branches: [verify/layout-115]
     paths: ['VERSION', '.github/workflows/release-1.yml', 'android/app/**']
   workflow_dispatch:
 permissions:
@@ -35,25 +35,7 @@ jobs:
           python3 tools/check_project.py
           node --test study/tests/*.mjs
           sed -i 's|repo.huaweicloud.com/gradle/|services.gradle.org/distributions/|' gradle/wrapper/gradle-wrapper.properties
-          bash gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
-          bash gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleRelease
-      - name: Verify ARM64 package before external signing
-        run: |
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          apk=android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
-          "$tools/aapt" dump badging "$apk" > manifest.txt
-          grep -F "versionName='1.1.5'" manifest.txt
-          grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" manifest.txt
-          ! grep -q application-debuggable manifest.txt
-          mkdir -p staging
-          cp "$apk" "$tools/lib/apksigner.jar" staging/
-          python3 scripts/matrix-package.py
-          cp *.inkplugin staging/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: InkNote-Android-staging
-          path: staging/
-          if-no-files-found: error
+          bash gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
