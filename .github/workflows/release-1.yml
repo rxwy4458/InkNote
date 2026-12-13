@@ -1,0 +1,113 @@
+name: InkNote 1.0.0 • Android and Windows
+on:
+  push:
+    branches: [main]
+    paths: ['VERSION', '.github/workflows/release-1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: inknote-release-1
+  cancel-in-progress: false
+jobs:
+  windows:
+    uses: ./.github/workflows/windows-build.yml
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate source and compile release
+        working-directory: android
+        run: |
+          test "$(cat ../VERSION)" = 1.0.0
+          test "$(node -p 'require("../package.json").version')" = 1.0.0
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          fi
+          python3 tools/check_project.py
+          node --test study/tests/*.mjs
+          sed -i 's|repo.huaweicloud.com/gradle/|services.gradle.org/distributions/|' gradle/wrapper/gradle-wrapper.properties
+          bash gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - name: Sign ARM64 and verify version and architecture
+        env:
+          B64: ${{ secrets.INKNOTE_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.INKNOTE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.INKNOTE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.INKNOTE_KEY_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [ -n "$B64" ]; then
+            printf '%s' "$B64" | base64 -d > "$dir/inknote.jks"
+          else
+            export STORE_PASS="$(openssl rand -hex 32)"
+            export KEY_PASS="$STORE_PASS"
+            KEY_ALIAS=inknote
+            keytool -genkeypair -storetype PKCS12 -keystore "$dir/inknote.jks" -keyalg RSA -keysize 3072 -alias inknote -validity 10000 -dname "CN=InkNote" -storepass:env STORE_PASS -keypass:env KEY_PASS
+            printf '%s' "$STORE_PASS" > "$dir/password.txt"
+            tar -C "$dir" -cf - inknote.jks password.txt | openssl cms -encrypt -binary -aes-256-cbc -outform DER -out recovery.cms .github/recovery.pem
+          fi
+          apk=InkNote-1.0.0-arm64-v8a.apk
+          "$tools/apksigner" sign --ks "$dir/inknote.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$apk" android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" > manifest.txt
+          grep -F "versionName='1.0.0'" manifest.txt
+          grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" manifest.txt
+          ! grep -q application-debuggable manifest.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: encrypted-backup
+          path: recovery.cms
+          retention-days: 2
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InkNote-Android-arm64-v8a
+          path: InkNote-1.0.0-arm64-v8a.apk
+          if-no-files-found: error
+  publish:
+    needs: [android,windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: InkNote-Android-arm64-v8a
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: InkNote-Windows-x64
+          path: dist
+      - name: Publish both builds from the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          test -s InkNote-Setup-1.0.0-x64.exe
+          test -s InkNote-1.0.0-arm64-v8a.apk
+          sha256sum *.apk *.exe | tee SHA256SUMS.txt
+          cat > notes.md <<'EOF'
+          ## 墨页 InkNote 1.0.0
+
+          - **Android** 下载 InkNote-1.0.0-arm64-v8a.apk，适用于 ARM64 手机和平板。
+          - **Windows** 下载 InkNote-Setup-1.0.0-x64.exe，适用于 Windows 10 / 11 x64。
+
+          在「偏好设置 → 模板管理」勾选导入或导出。单个模板为 .gnxt，多个模板为 .gnxtpack。新建时可选用保存的样式与讨论提纲。
+
+          安卓正式版与原 GoodNotesX 调试版可并存。旧版资料请先备份，再用新版本打开。Windows 安装包未使用商业代码签名证书。
+          EOF
+          gh release create v1.0.0 InkNote-1.0.0-arm64-v8a.apk InkNote-Setup-1.0.0-x64.exe SHA256SUMS.txt --target "$GITHUB_SHA" --title "InkNote 1.0.0 · Android 与 Windows" --notes-file notes.md --latest
+          gh release view v1.0.0 --json url,assets,isDraft --jq '{url,isDraft,files:[.assets[]|{name,size,digest}]}'

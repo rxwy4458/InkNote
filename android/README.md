@@ -1,10 +1,10 @@
-# GoodNotesX 7.1.0 GNX
+# InkNote 1.0.0 · Android
 
 偏好设置 → 模板管理 → 导入或导出，勾选一项使用 .gnxt，勾选多项使用 .gnxtpack。新建笔记本 → 选模板 → 用模板新建。自由笔记的样式在笔记设置中切换，无限画布从画布设置切换。讨论帖提纲会放进草稿。
 
 [开发交接与模板格式](docs/MODULES.md) · [四份跨平台模板](docs/templates)
 
-[查看 Android 构建和 APK](https://github.com/rxwy4458/GoodNotesX/actions/workflows/android.yml)
+[查看 Android 构建和 APK](https://github.com/rxwy4458/InkNote/releases/tag/v1.0.0)
 
 仓库中的大型解析器与原生库采用 gzip 压缩，首次 Gradle 同步会在本地解压并验证 SHA-256。
 

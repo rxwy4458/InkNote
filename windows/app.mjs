@@ -129,7 +129,7 @@ async function openTemplates(target=null,initial='a4') {
  }});
 }
 function newChooser(anchor){
- const extra=P.menuItems().filter(m=>!['plain','time','discussion'].includes(m.id));
+ const extra=P.menuItems().filter(m=>!['plain','time','discussion'].includes(m.id) && m.pluginId!=='reader');
  createMenu(anchor,extra.map((m,i)=>['plugin-'+i,m.icon,m.title]),id=>run(async()=>{
    if(id.startsWith('plugin-'))return extra[Number(id.slice(7))].run();
    if(id==='new-folder'||id==='import')return handlers[id]();

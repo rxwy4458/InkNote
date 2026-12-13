@@ -102,7 +102,7 @@ fun AboutPane() {
         ) {
             AppIconImage(icon, 72.dp, "GoodNotesX", Modifier.holdForIconPicker(openPicker))
             Spacer(Modifier.height(16.dp))
-            Text("GoodNotesX", color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 24.sp)
+            Text("InkNote", color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 24.sp)
             Spacer(Modifier.height(5.dp))
             Text(
                 stringResource(R.string.gn_about_subtitle),

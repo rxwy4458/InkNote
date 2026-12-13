@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">GoodNotesX</string>
+    <string name="app_name" translatable="false">InkNote</string>
 
     <!-- Tools and toolbar items -->
     <string name="tool_pen">Pen</string>
@@ -349,7 +349,7 @@
     <string name="tab_not_in_folder">That file is not in your folder</string>
     <string name="tab_open_mark">Open in a tab</string>
     <string name="tab_cap_closed">Closed “%1$s” to keep %2$d tabs open</string>
-    <string name="tab_unload_body">To free memory, GoodNotesX unloads the tabs used least recently. “%1$s” is next, and its changes are not saved to its file.</string>
+    <string name="tab_unload_body">To free memory, InkNote unloads the tabs used least recently. “%1$s” is next, and its changes are not saved to its file.</string>
     <string name="paste_image">Paste image</string>
     <string name="insert_image_ellipsis">Insert image…</string>
     <string name="stickers">Stickers</string>
@@ -399,15 +399,15 @@
     <string name="recording_channel">Recordings</string>
     <string name="pdf_export_channel">Saving PDFs</string>
     <string name="pdf_changed_title">This PDF was changed in another app</string>
-    <string name="pdf_changed_body">Another app has changed this PDF since you last edited it in GoodNotesX. Choose which version to keep.</string>
+    <string name="pdf_changed_body">Another app has changed this PDF since you last edited it in InkNote. Choose which version to keep.</string>
     <string name="pdf_changed_keep_theirs">Keep the other app\'s changes</string>
     <string name="pdf_changed_keep_theirs_detail">Your ink, shapes and text stay on the pages, but you can no longer edit or erase them.</string>
-    <string name="pdf_changed_keep_ours">Keep editing in GoodNotesX</string>
-    <string name="pdf_changed_keep_ours_detail">The other app\'s changes are removed the next time GoodNotesX saves this PDF.</string>
+    <string name="pdf_changed_keep_ours">Keep editing in InkNote</string>
+    <string name="pdf_changed_keep_ours_detail">The other app\'s changes are removed the next time InkNote saves this PDF.</string>
     <string name="pdf_changed_some_title">Some of these PDFs were changed in another app</string>
-    <string name="pdf_changed_note_body">Another app has changed this PDF since you last edited it in GoodNotesX. Choose which version the note is made from.</string>
-    <string name="pdf_changed_notes_body">Another app has changed them since you last edited them in GoodNotesX. Choose which version their notes are made from.</string>
-    <string name="pdf_changed_note_ours">Keep the GoodNotesX version</string>
+    <string name="pdf_changed_note_body">Another app has changed this PDF since you last edited it in InkNote. Choose which version the note is made from.</string>
+    <string name="pdf_changed_notes_body">Another app has changed them since you last edited them in InkNote. Choose which version their notes are made from.</string>
+    <string name="pdf_changed_note_ours">Keep the InkNote version</string>
     <string name="pdf_changed_note_ours_detail">Everything stays editable, and the other app\'s changes are left out of the note.</string>
     <string name="pdf_export_saving">Saving PDF</string>
     <string name="recording_chip">Recording, %1$s</string>
@@ -641,7 +641,7 @@
     <string name="save">Save</string>
     <string name="create">Create</string>
     <string name="err_save_that_note">Couldn’t save that note.</string>
-    <string name="err_pdf_password">That PDF is password-protected, which GoodNotesX can’t open.</string>
+    <string name="err_pdf_password">That PDF is password-protected, which InkNote can’t open.</string>
     <string name="err_create_folder">Couldn’t create that folder.</string>
     <string name="err_create_canvas">Couldn’t create the canvas.</string>
     <string name="err_create_note">Couldn’t create the note.</string>
@@ -787,7 +787,7 @@
     <string name="settings_exported">Settings exported.</string>
     <string name="settings_imported">Settings imported.</string>
     <string name="err_export_settings">Couldn’t export the settings.</string>
-    <string name="err_import_settings">That file holds no GoodNotesX settings.</string>
+    <string name="err_import_settings">That file holds no InkNote settings.</string>
     <string name="replace">Replace</string>
     <string name="crop">Crop</string>
     <string name="group">Group</string>
@@ -1286,7 +1286,7 @@
     <string name="toolbar_size_regular">Regular</string>
     <string name="toolbar_size_comfortable">Comfortable</string>
 
-    <!-- GoodNotesX interface strings -->
+    <!-- InkNote interface strings -->
     <string name="gn_new_card">New…</string>
     <string name="gn_quick_note">QuickNote</string>
     <string name="gn_stylus_only">Stylus only</string>

@@ -1,9 +1,9 @@
 name: Build InkNote for Windows
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ['v*']
     paths: ['windows/**','scripts/test-templates.py','app/**','desktop/**','tests/**','package.json','.github/workflows/windows-build.yml']
 permissions:
   contents: read

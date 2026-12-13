@@ -17,7 +17,13 @@ UTF-8 JSON，至多 65536 字节。根字段严格为 format（inknote.template�
 
 pattern 取 none、lines、grid、dots。spacingMm 为 3–32 整数。paper 和 ink 为 #AARRGGBB，纸色 alpha 固定 FF。开关为布尔值。日历、封面、康奈尔分栏、图片底纸和 PDF 继续使用有限页自己的编辑入口，v1 不转换这些布局。
 
+## 1.0 批量交换
+
+在偏好设置 → 模板管理中选取一个或多个文件，勾选后再导入。单选导出 .gnxt，多选导出 .gnxtpack。包是 UTF-8 JSON，格式为 {"format":"inknote.templates","version":1,"templates":[…]}，每项是完整的单模板对象。上限 100 项、4 MiB。两端先校验整个包再写入。新建菜单只提供内容类型。
+
 ## Android 扩展
+
+工作目录为 android/。
 
 从 app/src/main/java/com/xnotes/modules/PostModule.kt 复制最接近的模块，实现 TemplateModule，声明 id、标题、每次新建的 defaults、严格 validate 和 create。用 data.only 限制键，构造 Created.Note 或 Created.Plane，使用传入时间。把对象加进 TemplateKit.kt 的 registered。默认显示新模块配置，交互控件写成独立 Composable，从 ui/TemplateCenter.kt 分派。页面样式修改要进入编辑器已有的保存与刷新流程。新增持久字段时同时验证 format 下的编解码器和旧文档。
 
@@ -25,7 +31,7 @@ pattern 取 none、lines、grid、dots。spacingMm 为 3–32 整数。paper 和
 
 ## Windows 扩展
 
-从 app/template-kit.mjs 的模块注册示例开始。模块负责默认值、字段校验和创建参数。用 app/template-center.mjs 接入选项。新增交互逻辑遵守现有 plugin-host 的插件生命周期，挂载与释放资源成对。只在两端都具备相同语义时声明可互通。运行 npm run check、npm test、npm run dist:win。
+从 app/template-kit.mjs 的模块注册示例开始。模块负责默认值、字段校验和创建参数。用 windows/template-center.mjs 接入选项。新增交互逻辑遵守现有 plugin-host 的插件生命周期，挂载与释放资源成对。只在两端都具备相同语义时声明可互通。运行 npm run check、npm test、npm run dist:win。
 
 ## 提交验收
 
