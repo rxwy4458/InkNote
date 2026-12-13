@@ -2,7 +2,9 @@ name: Build InkNote for Windows
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v*']
+    paths: ['app/**','desktop/**','tests/**','package.json','.github/workflows/windows-build.yml']
 permissions:
   contents: read
 jobs:
@@ -28,3 +30,15 @@ jobs:
           path: |
             release/*.exe
           if-no-files-found: error
+      - name: Template UI smoke test
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install playwright
+          python scripts/test-templates.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: InkNote-template-smoke
+          path: smoke/*.png
+          if-no-files-found: warn

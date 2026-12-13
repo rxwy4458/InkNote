@@ -1,0 +1,13 @@
+{
+  "format": "inknote.template",
+  "version": 1,
+  "module": "infinite",
+  "name": "蓝灰点阵",
+  "settings": {
+    "pattern": "dots",
+    "spacingMm": 5,
+    "paper": "#FFF0F7FF",
+    "ink": "#FF6885B4",
+    "margin": false
+  }
+}

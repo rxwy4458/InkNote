@@ -1,4 +1,12 @@
-# 墨页 InkNote 0.7.0
+# 墨页 InkNote 0.8.0
+
+在文档库打开「模板库」导入、另存或导出 .gnxt。选中预设后点「用模板新建」。自由笔记从左上起笔，无限画布支持向四周延伸。讨论提纲在发表前仍可编辑。
+
+[模块交接](docs/MODULES.md) · [四份示例](docs/templates)
+
+Windows x64 可下载本版本 Actions 的 InkNote-Windows-x64 产物，解压后运行 InkNote-Setup-0.8.0-x64.exe。
+
+## 0.7 系列说明
 
 Windows 桌面笔记：PDF、手写画布（时间画布、普通画布、二维模板画布）、电子书，以及一页一个帖子的楼中楼笔记。
 

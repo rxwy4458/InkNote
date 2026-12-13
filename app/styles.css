@@ -908,3 +908,38 @@ body.embedded.global-tools .toolbar{display:none}
 .guide-view{max-height:min(62vh,640px);overflow:auto;padding:4px 18px 4px 4px;font-size:14px;line-height:1.7}
 .guide-view h1{font-size:22px}.guide-view h2{font-size:18px;margin-top:22px}.guide-view h3{font-size:15.5px;margin-top:16px}
 .guide-view pre{max-height:none;white-space:pre;overflow:auto}
+
+/* InkNote 0.8 – compact notebook tabs, paper samples and template shelf. */
+body:not(.native) :is(.qs-tile,.qs-icon,.btn,.field-input,.search-bar,.nav-item,.fab.extended,.doc-card,.menu-choices button){border-radius:8px}
+body:not(.native) .qs-tile{height:70px;background:var(--md-surface);border:1px solid var(--md-outline-variant);color:var(--md-on-surface)}
+body:not(.native) .qs-tile:hover{border-color:#4485c7;background:var(--hover)}
+body:not(.native) .nav-item{height:42px}
+body:not(.native) .nav-item.active{background:#dcecff;color:#164999}
+body:not(.native) .sidebar-new .fab.extended,.gnxt-launch{background:#145392;color:white;box-shadow:none}
+body:not(.native) .editor .titlebar{background:#163860;color:#fff}
+body:not(.native) .editor .titlebar :is(.icon-btn,.icon-toggle){color:#e2efff}
+body:not(.native) .editor .titlebar .tab.active{background:#f3f8ff;color:#163860;border-radius:7px 7px 0 0}
+body:not(.native) .toolbar{border-radius:6px;box-shadow:none}
+.gnxt-launch{flex-shrink:0;margin-right:10px;border-radius:7px;padding:11px 16px;font-weight:650;-webkit-app-region:no-drag}
+#modal:has(#gnxt){border-radius:14px;background:var(--md-surface);border:none}
+#modal:has(#gnxt) .modal-head{color:white;background:#18518c;padding:13px 18px;border-radius:9px}
+#modal:has(#gnxt) .modal-head .icon-btn{color:white}
+#gnxt{display:grid;gap:15px;margin-top:12px;min-width:0}
+#gnxt .gt-row,#gnxt .gt-list{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+#gnxt button,#gnxt select,#gnxt input[type=number]{border-radius:7px;padding:8px 11px;color:var(--md-on-surface);background:var(--md-surface-container);border:1px solid var(--md-outline-variant);font-size:14px;overflow-wrap:anywhere;max-width:100%}
+#gnxt button:hover{border-color:#2684df}
+#gnxt button:is([aria-pressed=true],[type=submit]){color:#fff;background:#175697;border-color:#175697}
+#gnxt .gt-list{border-block:1px solid var(--md-outline-variant);padding:10px 0;max-height:120px;overflow:auto}
+#gnxt .gt-list button{font-size:13px}
+#gnxt :is([data-gnxt=import],[type=submit]){margin-left:auto}
+#gnxt [data-gnxt=remove]{color:var(--md-error)}
+#gnxt .gt-paper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+#gnxt .gt-paper button{padding:5px}
+#gnxt .gt-paper button:before{content:"";display:block;background-color:var(--sheet);background-size:var(--step) var(--step);height:70px;border-radius:4px;margin-bottom:6px}
+#gnxt [data-gnxt=pattern-lines]:before{background-image:linear-gradient(var(--rule) 1px,transparent 1px)}
+#gnxt [data-gnxt=pattern-grid]:before{background-image:linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px)}
+#gnxt [data-gnxt=pattern-dots]:before{background-image:radial-gradient(circle,var(--rule) 1px,transparent 1.3px)}
+#gnxt label{font-size:14px;font-weight:560;margin-right:10px}
+#gnxt input[type=number]{width:74px}
+#gnxt input[type=color]{vertical-align:middle;border:0;background:none}
+#gnxt output{font-size:13px;color:var(--md-on-surface-variant);max-width:64%;overflow-wrap:anywhere}
