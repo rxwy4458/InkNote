@@ -52,7 +52,7 @@ internal fun DocumentActions(pane: Editor, wide: Boolean) {
     val modeLabel = stringResource(if (pane.readOnly) R.string.gn_edit else R.string.read_only)
     val canRead = pane.readOnly || pane.canReadOnly
     if (wide) {
-        DocumentAction(XnotesIcons.textSelect, "选取文字") { pane.selectDocumentText() }
+        if (!pane.hasPdf) DocumentAction(XnotesIcons.textSelect, "选取文字") { pane.selectDocumentText() }
         if (!pane.readOnly) DocumentAction(XnotesIcons.copy, "粘贴文字") { pane.pasteDocumentText() }
         DocumentAction(XnotesIcons.sidebar, stringResource(R.string.side_panel), pane.sidebarVisible) { pane.toggleSidebar() }
         DocumentAction(XnotesIcons.search, stringResource(R.string.search), pane.searchOpen) { pane.toggleSearch() }
@@ -64,7 +64,7 @@ internal fun DocumentActions(pane: Editor, wide: Boolean) {
         Box {
             DocumentAction(XnotesIcons.pages, stringResource(R.string.gn_document_actions), expandedMenu) { expandedMenu = true }
             DropdownMenu(expanded = expandedMenu, onDismissRequest = { expandedMenu = false }) {
-                MenuItem("选取文字", XnotesIcons.textSelect) { expandedMenu = false; pane.selectDocumentText() }
+                if (!pane.hasPdf) MenuItem("选取文字", XnotesIcons.textSelect) { expandedMenu = false; pane.selectDocumentText() }
                 if (!pane.readOnly) MenuItem("粘贴文字", XnotesIcons.copy) { expandedMenu = false; pane.pasteDocumentText() }
                 MenuItem(stringResource(R.string.side_panel), XnotesIcons.sidebar) { expandedMenu = false; pane.toggleSidebar() }
                 MenuItem(stringResource(R.string.search), XnotesIcons.search) { expandedMenu = false; pane.toggleSearch() }

@@ -30,6 +30,8 @@ class BookReader : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         size=prefs.getInt("size",19)
+        val blue=0xff154e90.toInt()
+        val surface=0xffeef4fb.toInt()
         val root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setBackgroundColor(0xfffcfbf6.toInt())
@@ -37,18 +39,36 @@ class BookReader : Activity() {
                 v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom); i
             }
         }
-        fun row()=LinearLayout(this).apply { gravity=Gravity.CENTER; root.addView(this,-1,-2) }
+        fun row()=LinearLayout(this).apply {
+            gravity=Gravity.CENTER
+            setBackgroundColor(surface)
+            root.addView(this,-1,-2)
+        }
         fun LinearLayout.action(label:String, f:()->Unit){
             addView(Button(this@BookReader).apply {
-                setPadding(0,0,0,0);text=label;setTextColor(0xff145aab.toInt());setBackgroundColor(0xffeef4fb.toInt())
+                setPadding(0,0,0,0);text=label;setTextColor(blue);setBackgroundColor(surface)
+                isAllCaps=false
+                minWidth=0
                 setOnClickListener { f() }
             },LinearLayout.LayoutParams(0,-2,1f))
         }
         row().apply {
-            action("返回"){ finish() }; action("打开"){ choose() }
-            for(delta in listOf(-2,2)) action(if(delta<0)"A−" else "A＋"){
-                size=(size+delta).coerceIn(11,39);prefs.edit().putInt("size",size).apply();paginate()
+            action("‹ 返回"){ finish() }
+            action("打开"){ choose() }
+            val label = TextView(this@BookReader).apply {
+                gravity=Gravity.CENTER
+                text=size.toString()
+                setTextColor(blue)
             }
+            fun adjust(delta:Int){
+                size=(size+delta).coerceIn(11,39)
+                label.text=size.toString()
+                prefs.edit().putInt("size",size).apply()
+                paginate()
+            }
+            action("A−"){ adjust(-2) }
+            addView(label,LinearLayout.LayoutParams(0,-2,.55f))
+            action("A＋"){ adjust(2) }
         }
         body.setTextIsSelectable(true);body.setTextColor(0xff1c324a.toInt());body.setLineSpacing(0f,1.35f)
         body.includeFontPadding=false;body.breakStrategy=Layout.BREAK_STRATEGY_SIMPLE
@@ -61,13 +81,16 @@ class BookReader : Activity() {
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f).apply { setMargins(m,m,m,m) })
         row().apply {
             action("上一页"){ show(index-1) }
-            counter.gravity=Gravity.CENTER;addView(counter,LinearLayout.LayoutParams(0,-2,1f))
+            counter.gravity=Gravity.CENTER
+            counter.setTextColor(blue)
+            counter.textSize=12f
+            addView(counter,LinearLayout.LayoutParams(0,-2,1.45f))
             action("下一页"){ show(index+1) }
             val draw = Button(this@BookReader).apply {
-                text="手写";setPadding(0,0,0,0);setTextColor(0xff145aab.toInt());setBackgroundColor(0xffeef4fb.toInt())
+                text="指写";contentDescription="用手指书写，手写笔可直接落笔";setPadding(0,0,0,0);setTextColor(0xff145aab.toInt());setBackgroundColor(0xffeef4fb.toInt())
                 setOnClickListener {
                     ink.finger = !ink.finger
-                    text = if (ink.finger) "完成" else "手写"
+                    text = if (ink.finger) "完成" else "指写"
                     setBackgroundColor(if (ink.finger) 0xffc3dfff.toInt() else 0xffeef4fb.toInt())
                 }
             }
@@ -75,6 +98,10 @@ class BookReader : Activity() {
             action("撤销"){ ink.undo() }
         }
         setContentView(root)
+        if(!prefs.getBoolean("inkHint",false)){
+            Toast.makeText(this,"长按选字，手写笔可直接写。点「指写」用手指批注。",Toast.LENGTH_LONG).show()
+            prefs.edit().putBoolean("inkHint",true).apply()
+        }
         body.addOnLayoutChangeListener { _,l,t,r,b,ol,ot,oright,ob -> if(r-l!=oright-ol||b-t!=ob-ot)paginate() }
         val uri=prefs.getString("last",null)
         if(uri==null)choose() else load(Uri.parse(uri))
