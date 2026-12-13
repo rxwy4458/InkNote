@@ -847,6 +847,8 @@ private fun NewItemMenuItems(
     item(XnotesIcons.canvas, "二维模板画布") { onCreateMode(CreateMode.MATRIX) }
     item(XnotesIcons.discussion, stringResource(R.string.gn_new_discussion)) { onCreateMode(CreateMode.DISCUSSION) }
     item(XnotesIcons.canvas, stringResource(R.string.new_canvas_menu)) { onCreateMode(CreateMode.CANVAS) }
+    val bookContext = androidx.compose.ui.platform.LocalContext.current
+    item(XnotesIcons.bookOpen, "电子书阅读") { bookContext.startActivity(android.content.Intent(bookContext, com.xnotes.BookReader::class.java)) }
     item(XnotesIcons.importDoc, stringResource(R.string.import_pdf)) { onImportPdf() }
     item(XnotesIcons.newFolder, stringResource(R.string.new_folder_menu)) { onCreateMode(CreateMode.FOLDER) }
 }

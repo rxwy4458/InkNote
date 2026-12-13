@@ -33,6 +33,7 @@
         android:largeHeap="true"
         android:supportsRtl="false"
         android:theme="@style/Theme.Xnotes">
+        <activity android:name="com.xnotes.BookReader" android:exported="false" />
         <activity
             android:name=".EditorActivity"
             android:exported="true"
