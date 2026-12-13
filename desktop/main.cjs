@@ -3,7 +3,6 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const {convertEbook}=require('./converter.cjs');
-const plugins=require('./plugins.cjs');
 const ROOT=path.resolve(__dirname,'../app');
 const smokeIndex=process.argv.indexOf('--smoke-test-output');
 const smokeOutput=smokeIndex>=0&&process.argv[smokeIndex+1]?path.resolve(process.argv[smokeIndex+1]):null;
@@ -47,9 +46,8 @@ else{
       const file=path.join(__dirname,'../windows',pathname.slice(1));
       return new Response(await fs.readFile(file),{headers:{'Content-Type':types[path.extname(file)],'X-Content-Type-Options':'nosniff'}});
     }
-    // User-installed plugins: same origin as the app, files only from <app data>/plugins/<id>/.
-    const file=pathname.startsWith('/user-plugins/')?plugins.resolveUserFile(pathname):path.resolve(ROOT,'.'+(pathname==='/base-core.mjs'?'/core.mjs':pathname==='/base-paper.mjs'?'/paper.mjs':pathname));
-    if(!file||(!pathname.startsWith('/user-plugins/')&&!file.startsWith(ROOT+path.sep)))return new Response('Forbidden',{status:403});
+    const file=path.resolve(ROOT,'.'+(pathname==='/base-core.mjs'?'/core.mjs':pathname==='/base-paper.mjs'?'/paper.mjs':pathname));
+    if(!file||!file.startsWith(ROOT+path.sep))return new Response('Forbidden',{status:403});
     return new Response(await fs.readFile(file),{headers:{'Content-Type':types[path.extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}});
    }catch{return new Response('Not found',{status:404});}
   });
@@ -83,7 +81,6 @@ else{
    try{return {ok:true,bytes:await convertEbook(payload,converterPath)};}catch(e){return {ok:false,error:e.message};}finally{converting=false;}
   });
   require('./exchange.cjs').register(ipcMain,trusted);
-  plugins.register(ipcMain,trusted);
   // Large exports arrive in chunks: begin (save dialog + temporary file) → chunk… → end (rename, or delete on failure).
   const saves=new Map(),MAX_SAVE=2*1024*1024*1024;
   ipcMain.handle('inknote:save-begin',async(event,payload)=>{

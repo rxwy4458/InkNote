@@ -46,8 +46,11 @@ with sync_playwright() as pw:
   box=select_line()
   assert 'Hello world' in p.evaluate('()=>navigator.clipboard.readText()')
   shot('reader-selection')
-  write_over_text(box)
-  shot('book-ink')
+  assert not p.locator('.toolbar [data-value=pen]').is_visible()
+  p.mouse.move(box['x']+35,box['y']+5);p.mouse.down()
+  p.mouse.move(box['x']+83,box['y']+5,steps=9);p.mouse.up()
+  assert 0<len(p.evaluate('()=>getSelection().toString()'))<14
+  click('#quote-mark')
   click('#larger');expect(p.locator('#reader-size')).to_have_text('18')
   assert p.locator('#page-wrapper .ink-select span').first.bounding_box()['height']>box['height']
   assert p.locator('#ink-canvas').evaluate("c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)")
@@ -67,6 +70,20 @@ with sync_playwright() as pw:
   act('undo');p.wait_for_timeout(450)
   assert not inked()
   write_over_text(box);shot('pdf-pen');act('home');p.wait_for_selector('.gx-new')
+  cards=p.locator('.gx-record')
+  assert cards.count()>=2
+  a=cards.first.bounding_box();b2=cards.nth(1).bounding_box()
+  p.mouse.move(a['x']+12,a['y']+17);p.mouse.down()
+  p.mouse.move(b2['x']+25,b2['y']+60,steps=12);p.mouse.up()
+  expect(p.locator('.gx-picked')).to_have_count(2)
+  cards.first.click(button='right')
+  shot('batch');click('[data-batch=favorite]')
+  expect(p.locator('.gx-cover i').nth(1)).to_be_visible()
+  act('theme');click('[data-theme-preset=coral]');click('#glass-switch')
+  click('[data-theme-mode=dark]');p.keyboard.press('Escape')
+  shot('dark');act('theme');click('[data-theme-mode=light]');p.keyboard.press('Escape')
+  act('settings');assert p.locator('#settings-plugins').count()==0
+  p.keyboard.press('Escape')
   print('Selectable PDF, reader type size and page turning passed',flush=True)
   modules=('infinite','free','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]

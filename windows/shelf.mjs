@@ -90,3 +90,83 @@ export function createMenu(anchor,extras,select){
  };
  menu.firstElementChild.focus();
 }
+
+// Explorer gestures stay scoped to the mounted shelf, including keyboard shortcuts.
+export function bindSelection(area,onBatch){
+ const cards=[...area.querySelectorAll('.gx-record,.gx-directory')];
+ let picked=new Set(),anchor=null,start=null,box=null,menu=null;
+ const item=e=>e.target.closest('.gx-record,.gx-directory');
+ function paint(){
+  cards.forEach(c=>c.classList.toggle('gx-picked',picked.has(c)));
+ }
+ function removeMenu(){menu?.remove();menu=null;}
+ function finish(){
+  box?.remove();box=null;start=null;
+ }
+ area.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0||e.target.closest('.gx-options,.gx-action,.gx-new,input,select,.gx-crumbs,.gx-batch'))return;
+  removeMenu();
+  const card=item(e);
+  start={x:e.clientX,y:e.clientY,card,base:e.ctrlKey||e.metaKey?new Set(picked):new Set()};
+  if(e.shiftKey&&card&&anchor){
+   const a=cards.indexOf(anchor),b=cards.indexOf(card);
+   picked=new Set(cards.slice(Math.min(a,b),Math.max(a,b)+1));
+  }else if((e.ctrlKey||e.metaKey)&&card){
+   if(!picked.delete(card))picked.add(card);
+   anchor=card;
+  }else if(!card)picked.clear();
+  paint();
+ });
+ area.addEventListener('pointermove',e=>{
+  if(!start||!(e.buttons&1)||Math.hypot(e.clientX-start.x,e.clientY-start.y)<5&&!box)return;
+  if(!box){
+   area.setPointerCapture(e.pointerId);
+   box=document.createElement('div');box.className='gx-marquee';area.append(box);
+  }
+  const x=Math.min(start.x,e.clientX),y=Math.min(start.y,e.clientY);
+  const right=Math.max(start.x,e.clientX),bottom=Math.max(start.y,e.clientY);
+  Object.assign(box.style,{left:x+'px',top:y+'px',width:right-x+'px',height:bottom-y+'px'});
+  picked=new Set(start.base);
+  for(const el of cards){
+   const b=el.getBoundingClientRect();
+   if(b.left<right&&b.top<bottom&&b.right>x&&b.bottom>y)picked.add(el);
+  }
+  paint();
+ });
+ area.addEventListener('click',e=>{
+  if((e.ctrlKey||e.shiftKey||e.metaKey)&&item(e)){e.preventDefault();e.stopImmediatePropagation();}
+ },true);
+ area.onpointerup=area.onpointercancel=finish;
+ area.onpointerleave=e=>{if(!box)finish();};
+ area.ondragstart=e=>e.preventDefault();
+ area.tabIndex=-1;
+ area.onkeydown=e=>{
+  if(e.target.closest('input,select'))return;
+  if(e.key==='Escape'){picked.clear();removeMenu();paint();}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();picked=new Set(cards);paint();}
+ };
+ area.oncontextmenu=e=>{
+  const el=item(e);
+  if(el&&!picked.has(el)){picked=new Set([el]);paint();}
+  if(!picked.size)return;
+  e.preventDefault();removeMenu();
+  const docs=[],folders=[];
+  for(const c of picked){
+   if(c.dataset.id)docs.push(c.dataset.id);
+   else folders.push(c.querySelector('[data-action=view]').dataset.value.slice(7));
+  }
+  menu=document.createElement('div');menu.className='clip-menu gx-batch';
+  menu.innerHTML='<button disabled>已选 '+picked.size+' 项</button>';
+  const options=[['move','移动到…'],['favorite','加入收藏'],['unfavorite','取消收藏'],['delete','删除…']];
+  for(const [key,label] of options){
+   const b=document.createElement('button');b.textContent=label;b.dataset.batch=key;
+   b.onclick=()=>{removeMenu();onBatch(key,docs,folders);};
+   menu.append(b);
+  }
+  area.append(menu);
+  menu.style.left=Math.min(e.clientX,innerWidth-menu.offsetWidth-8)+'px';
+  menu.style.top=Math.min(e.clientY,innerHeight-menu.offsetHeight-8)+'px';
+  menu.children[1].focus({preventScroll:true});
+  menu.onfocusout=e=>{if(!menu?.contains(e.relatedTarget))removeMenu();};
+ };
+}

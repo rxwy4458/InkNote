@@ -2,7 +2,7 @@ import {config,readConfig,restoreExtra,strokeOptions,shapePoints,polygonContains
 import {installRuler} from './ruler.mjs';
 import {decodePictures} from './core.mjs';
 import {expanded,parentOf,leaf,within,destination,relocate,saveFolders} from './folders.mjs';
-import {library,createMenu,glyph} from './shelf.mjs';
+import {library,createMenu,glyph,bindSelection} from './shelf.mjs';
 import {transfer} from './transfer.mjs';
 import {icon} from './icons.mjs';
 import {writeZip,readZip,readEntry,isZip} from './bundle.mjs';
@@ -24,7 +24,7 @@ import * as Native from './native.mjs';
 import {templateCenter} from './template-center.mjs';
 import {preset,instantiate,fromPage,applyStyle,restoreStyle,sortThreads} from './template-kit.mjs';
 import {extendPlane} from './infinite.mjs';
-export const APP_VERSION='1.1.3';
+export const APP_VERSION='1.1.4';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),view=$('#view'),modal=$('#modal'),modalForm=$('#modal-form');
@@ -72,9 +72,54 @@ function viewTitle(view){return Object.fromEntries(NAV_MAIN.map(([v,,l])=>[v,l])
 function pIcon(name,pluginId,cls=''){if(typeof name==='string'&&/\.svg$/i.test(name)){const pl=P.plugin(pluginId);if(pl)return `<span class="icon icon-svg ${cls}" aria-hidden="true" style="--icon-url:url('${E(new URL(name,pl.base).href)}')"></span>`;}return icon(name||'plugin',cls);}
 function typeInfo(d){
  const t=P.docTypeOf(d);if(t)return {label:d.canvasType==='time'?'自由笔记':d.canvasType==='plain'?(d.pages[0]?.portable==='infinite'?'无限画布':d.pages[0]?.infinite?'自由笔记':'笔记本'):(d.kind==='ebook'&&d.format)||t.label,icon:t.icon,key:t.iconClass,pluginId:t.pluginId};
- const o=P.ownerOf(d);return {label:o?o.manifest.name:'需要插件',icon:'plugin',key:'plugin',missing:true,owner:o};
+ const o=P.ownerOf(d);return {label:o?o.manifest.name:'旧版文档',icon:'plugin',key:'plugin',missing:true,owner:o};
 }
 function typeIcon(d,extra=''){const t=typeInfo(d);return `<span class="type-icon t-${t.key} ${extra}" aria-hidden="true">${pIcon(t.icon,t.pluginId)}</span>`;}
+async function handleBatch(action,ids,dirs){
+ const selected=S.docs.filter(d=>ids.includes(d.id)||dirs.some(f=>within(d.folder,f)));
+ const count=selected.length;
+ if(action==='delete'){
+  dialog('删除所选内容？',`<p>将删除 ${count} 份文档${dirs.length?'，包括所选文件夹内的所有内容和子文件夹':''}。此操作无法撤销。</p>${actions('删除',true)}`,{submit:async()=>{
+   if(EXCHANGE.busy)throw Error('同步中，请稍后再试');
+   await flush();
+   for(const d of selected){
+    await store.remove(d.id);S.docs=S.docs.filter(x=>x.id!==d.id);S.tabs=S.tabs.filter(x=>x!==d.id);
+    history.delete(d.id);markExchangeDeleted(d.id);
+   }
+   if(dirs.length){
+    const state=await exchangeState(),removed=S.folders.filter(f=>dirs.some(dir=>within(f,dir)));
+    const keep=S.folders.filter(f=>!removed.includes(f));
+    if(state.folder)state.retired=[...new Set([...state.retired,...removed.map(dirOfFolder)])];
+    await saveFolders(keep,[],state);S.folders=keep;
+   }
+   closeModal();renderLibrary();scheduleSync('folders',600);
+  }});
+  return;
+ }
+ async function apply(parent){
+  if(EXCHANGE.busy)throw Error('同步中，请稍后再试');
+  await flush();
+  let paths=S.folders,edits=selected.map(d=>({...d}));
+  if(action==='move'){
+   for(const dir of dirs){
+    if(parentOf(dir)===parent)continue;
+    const change=relocate(paths,dir,destination(paths,parent,leaf(dir),dir));
+    paths=change.folders;
+    edits.forEach(d=>d.folder=change.map(d.folder));
+   }
+   edits.forEach(d=>{if(ids.includes(d.id))d.folder=parent;});
+  }else edits.forEach(d=>d.favorite=action==='favorite');
+  const state=await exchangeState();
+  if(state.folder)state.retired=[...new Set([...state.retired,...S.folders.filter(f=>!paths.includes(f)).map(dirOfFolder)])];
+  await saveFolders(paths,edits,state);
+  S.folders=paths;
+  for(const d of edits)Object.assign(S.docs.find(x=>x.id===d.id),d);
+  if(modal.open)closeModal();renderLibrary();scheduleSync('folders',600);
+ }
+ if(action==='move'){
+  dialog('移动所选项目',`<select name="folder" class="field-input"><option value="">我的文档</option>${S.folders.filter(f=>!dirs.some(d=>within(f,d))).map(f=>`<option value="${E(f)}">${E(f)}</option>`).join('')}</select>${actions('移动')}`,{submit:f=>apply(f.get('folder'))});
+ }else await apply();
+}
 function renderLibrary(){
  extUnmount();queueMicrotask(placeToolbar);
  if(!['all','recent','favorites'].includes(S.view)&&!S.view.startsWith('folder:'))S.view='all';S.active=null;S.renderEpoch++;gesture=null;thumbObserver?.disconnect();viewportObserver?.disconnect();
@@ -82,6 +127,7 @@ function renderLibrary(){
  const matches=new Map(),filtered=S.docs.filter(d=>{if(!inView(d,S.view))return false;const m=matchDoc(d,q);if(m.snippet)matches.set(d.id,m.snippet);return m.ok;});
  filtered.sort((a,b)=>S.sort==='title'?a.title.localeCompare(b.title,'zh-CN'):S.sort==='created'?b.createdAt-a.createdAt:S.view==='recent'?b.lastOpened-a.lastOpened:b.updatedAt-a.updatedAt);
  view.innerHTML=library({state:S,items:filtered,matches,nav:NAV_MAIN,inView,title:viewTitle(S.view),typeInfo,relative});
+ bindSelection($('.gx-scroll'),(...args)=>run(()=>handleBatch(...args)));
  view.querySelectorAll('.gx-record').forEach(el=>el.onkeydown=e=>{
    if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();el.click();}
  });
@@ -93,7 +139,7 @@ function templateChoices(template){return `<div class="template-grid" role="radi
 function bindChoices(attr,set){modal.querySelectorAll(`[data-${attr}]`).forEach(b=>b.onclick=()=>{set(b.getAttribute('data-'+attr));modal.querySelectorAll(`[data-${attr}]`).forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-checked',x===b);});});}
 function pageModeChoice(mode='infinite',modes=['infinite','paged']){if(!modes.includes(mode))mode=modes[0];return `<div class="segmented" role="radiogroup" aria-label="纸张范围">${modes.map(m=>`<label><input type="radio" name="mode" value="${m}" ${mode===m?'checked':''}><span>${icon('check')}${m==='infinite'?'无限画布':'A4 分页'}</span></label>`).join('')}</div>`;}
 async function newNotebook(kind){
- const types=P.canvasTypes().filter(c=>!kind||c.id===kind);if(!types.length){toast('没有启用任何画布插件。请在「设置 → 插件」中启用。',true);return;}
+ const types=P.canvasTypes().filter(c=>!kind||c.id===kind);if(!types.length){toast('画布加载失败',true);return;}
  let ct=types.find(c=>c.id===kind)||types.find(c=>c.id===S.view)||types[0],template=ct.defaultTemplate,color='olive';
  const modeHTML=(keep)=>pageModeChoice(keep&&ct.paperModes.includes(keep)?keep:ct.paperModes.includes('infinite')?'infinite':'paged',ct.paperModes);
  const hint=()=>ct.paperModes.length===1&&ct.paperModes[0]==='paged'?`${E(ct.title)}使用 A4 分页。`:'无限画布从左上角开始，随内容向右、向下延伸；A4 分页适合打印。';
@@ -123,10 +169,10 @@ async function openTemplates(target=null,initial='a4') {
    }
    const d=instantiate(p,S.view.startsWith('folder:')?S.view.slice(7):'');
    if(d.draft){
-     if(!P.categories().some(c=>c.id==='discussion'))throw Error('请先在插件管理中启用帖子');
+     if(!P.categories().some(c=>c.id==='discussion'))throw Error('讨论帖加载失败');
      closeModal();await newDiscussion(d);return;
    }
-   if(!P.canvasType(d.canvasType))throw Error('请先在插件管理中启用相应画布');
+   if(!P.canvasType(d.canvasType))throw Error('画布加载失败');
    await flush();await store.save(d);S.docs.push(d);closeModal();await openDoc(d.id);
  }});
 }
@@ -137,7 +183,7 @@ function newChooser(anchor){
    if(id==='new-folder'||id==='import')return handlers[id]();
    if(id==='quick'){
      const name='快速笔记 '+new Date().toLocaleTimeString('zh-CN',{hour12:false}).replaceAll(':','.');
-     if(!P.canvasType('plain'))throw Error('请先启用普通画布插件');
+     if(!P.canvasType('plain'))throw Error('画布加载失败');
      const d=instantiate(preset('a4',name),S.view.startsWith('folder:')?S.view.slice(7):'');
      await store.save(d);S.docs.push(d);await openDoc(d.id);return;
    }
@@ -150,24 +196,31 @@ async function showDocMenu(id){const d=S.docs.find(x=>x.id===id);if(!d)return;
 }
 // Theme: Pixel-style colour presets, a custom seed colour, colour style and light/dark mode.
 function useTheme(next,persist=true){
- const r=applyTheme(next,themeChanged);S.theme=r.theme;themeChanged(r);try{S.split?.frame.contentWindow?.__inknoteEmbed?.theme(r.theme);}catch{}
+ const r=applyTheme(next?.mode==='system'?{...next,mode:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}:next,themeChanged);S.theme=r.theme;themeChanged(r);try{S.split?.frame.contentWindow?.__inknoteEmbed?.theme(r.theme);}catch{}
  if(persist)run(()=>store.setSetting('theme',r.theme));
  return r;
 }
 function themeChanged(r=currentTheme()){
- if(!r)return;setPaperAccent(r.paper);S.accent=r.paper;if(NATIVE)Native.setBarsDark(r.dark);
+ if(!r)return;
+ const root=document.documentElement;
+ root.dataset.glass=r.theme.glass?'yes':'no';
+ const c=r.colors;
+ for(const [key,value] of Object.entries({bg:c.surface,side:c.surfaceContainerLow,ink:c.onSurface,sub:c.onSurfaceVariant,line:c.outlineVariant,blue:c.primary,soft:c.primaryContainer,bar:r.dark?c.primaryContainer:c.primary,desk:c.surfaceContainerHigh}))
+  if(value)root.style.setProperty('--gx-'+key,value);
+ setPaperAccent(r.paper);S.accent=r.paper;if(NATIVE)Native.setBarsDark(r.dark);
  if(S.active&&doc()?.kind!=='discussion'&&$('#workspace'))run(async()=>{await showPage({resetScroll:false});await renderThumbnails();});
 }
 function themeDialog(){
  const body=()=>{const t=S.theme,custom=t.preset==='custom',cs=swatch(t.seed,t.variant);
-  return `<div class="field-label">外观</div><div class="button-group wide" role="radiogroup" aria-label="外观模式">${MODES.map(([m,l,ic])=>`<button type="button" class="${t.mode===m?'selected':''}" data-theme-mode="${m}" role="radio" aria-checked="${t.mode===m}">${icon(ic)}${l}</button>`).join('')}</div>
+  return `<div class="field-label">外观</div><div class="button-group wide" role="radiogroup" aria-label="外观模式">${MODES.filter(([m])=>m!=='system').map(([m,l,ic])=>`<button type="button" class="${t.mode===m?'selected':''}" data-theme-mode="${m}" role="radio" aria-checked="${t.mode===m}">${icon(ic)}${l}</button>`).join('')}</div>
+  <label class="glass-option">液态玻璃<input type="checkbox" id="glass-switch" ${t.glass?'checked':''}></label>
   <div class="field-label">配色</div><div class="swatch-grid">${PRESETS.map(p=>{const s=swatch(p.seed,p.variant||'tonal'),sel=!custom&&t.preset===p.id;return `<button type="button" class="swatch ${sel?'selected':''}" data-theme-preset="${p.id}" aria-pressed="${sel}" title="${p.name}"><span class="swatch-ball" style="--a:${s.a};--b:${s.b};--c:${s.c}"><span class="swatch-check">${icon('check')}</span></span><span class="swatch-name">${p.name}</span></button>`;}).join('')}
    <label class="swatch custom ${custom?'selected':''}" title="选择任意颜色作为主色"><span class="swatch-ball" id="custom-ball" style="--a:${cs.a};--b:${cs.b};--c:${cs.c}"><span class="swatch-check">${icon(custom?'check':'colorize')}</span><input type="color" id="theme-custom" value="${t.seed}" aria-label="自定义主色"></span><span class="swatch-name">自定义</span></label></div>
   <div class="field-label">配色风格</div><div class="chip-set" role="radiogroup" aria-label="配色风格">${VARIANTS.map(([v,l])=>`<button type="button" class="filter-chip ${t.variant===v?'selected':''}" data-theme-variant="${v}" role="radio" aria-checked="${t.variant===v}">${t.variant===v?icon('check'):''}${l}</button>`).join('')}</div>
   <p class="field-hint">选一个主色，整套界面的配色会自动生成。页面纸张始终是白色，导出的 PDF 不受深色模式影响。</p>`;};
- dialog('配色与外观',`<div id="theme-body">${body()}</div><div class="modal-actions"><button class="btn primary" type="button" data-cancel>完成</button></div>`,{subtitle:'像 Pixel 的「壁纸与样式」一样，选好主色，其余颜色自动搭配。'});
+ dialog('配色与外观',`<div id="theme-body">${body()}</div><div class="modal-actions"><button class="btn primary" type="button" data-cancel>完成</button></div>`,{subtitle:'配色应用于文档库、标签栏和工具栏。'});
  const bind=()=>{
-  const root=$('#theme-body');
+  const root=$('#theme-body');root.querySelector('#glass-switch').onchange=e=>useTheme({...S.theme,glass:e.target.checked});
   root.querySelectorAll('[data-theme-mode]').forEach(b=>b.onclick=()=>{useTheme({...S.theme,mode:b.dataset.themeMode});root.innerHTML=body();bind();});
   root.querySelectorAll('[data-theme-preset]').forEach(b=>b.onclick=()=>{const p=PRESETS.find(x=>x.id===b.dataset.themePreset);useTheme({...S.theme,preset:p.id,seed:p.seed,variant:p.variant||'tonal'});root.innerHTML=body();bind();});
   root.querySelectorAll('[data-theme-variant]').forEach(b=>b.onclick=()=>{useTheme({...S.theme,variant:b.dataset.themeVariant});root.innerHTML=body();bind();});
@@ -189,7 +242,7 @@ async function openDoc(id){
  S.active=id;S.page=clamp(d.lastPage||0,0,d.pages.length-1);S.selection.clear();S.findOpen=false;S.find=[];S.findQuery='';S.commentDraft=null;S.activeThread=null;
  if(!S.tabs.includes(id))S.tabs.push(id);S.pdf=null;
  if(d.kind==='discussion'){ensureDiscussionFloors(page());S.discussionQuery='';S.commentDraft=discussionDraft(page());renderDiscussion();d.lastOpened=Date.now();save(false);await releasePdfs(id);return;}
- if(switching&&(d.kind==='pdf'||d.kind==='ebook'))S.tool='pen';
+ if(switching&&(d.kind==='pdf'||d.kind==='ebook'))S.tool=d.kind==='ebook'?'pointer':'pen';
  S.commentsOpen=S.panelPref||false;renderEditor();
  try{const pdf=await documentPdf(d,passwordPrompt);if(S.active!==id||ticket!==navigation)return;S.pdf=pdf;await releasePdfs(id);if(ticket!==navigation)return;if(NATIVE)nativeFitZoom();await showPage();await renderThumbnails();}
  catch(e){if(S.active===id&&ticket===navigation){failure(e);await goHome();}return;}
@@ -304,7 +357,7 @@ function extraUp(g){
 }
 
 
-const TOOLS=[['pen','edit','画笔','P'],['marker','marker','荧光笔','H'],['eraser','eraser','橡皮擦','E'],['text','text','文字','T'],['rect','rect','形状','R'],['lasso','lasso','套索框选','L'],['hand','hand','拖动浏览','V'],['comment','comment','插入批注','C']];
+const TOOLS=[['pointer','hand','鼠标选择','A'],['pen','edit','画笔','P'],['marker','marker','荧光笔','H'],['eraser','eraser','橡皮擦','E'],['text','text','文字','T'],['rect','rect','形状','R'],['lasso','lasso','套索框选','L'],['hand','hand','拖动浏览','V'],['comment','comment','插入批注','C']];
 function titlebar(back,actionsHTML,lead=''){
  const backBtn=EMBED?`<button class="icon-btn back-btn" data-action="home" title="关闭分屏" aria-label="关闭分屏">${icon('close')}</button><button class="icon-btn" data-action="split-swap" title="左右交换" aria-label="左右交换">${icon('swap')}</button>`:`<button class="icon-btn back-btn" data-action="${back[0]}" title="${back[1]}" aria-label="${back[1]}">${glyph('home')}</button>`;
  const split=EMBED?'':`<button class="icon-btn split-toggle ${S.split?'on':''}" data-action="split" title="${S.split?'关闭分屏':'分屏：在右侧打开另一本笔记 (Ctrl \\)'}" aria-label="分屏" aria-pressed="${!!S.split}">${icon('split')}</button>`;
@@ -318,7 +371,7 @@ function selectionLayer(){
  const host=$('#page-wrapper'),q=page();
  if(!host||!q)return;
  const ws=$('#workspace');
- ws.classList.toggle('allow-selection',['pen','hand'].includes(S.tool)&&!textarea);
+ ws.classList.toggle('allow-selection',(!!q.reading||['pen','pointer'].includes(S.tool))&&!textarea);
  if(!q.infinite){const pdf=S.pdf,zoom=S.zoom;run(()=>mountText(host,q,pdf,zoom,enableReadingSelection));}
  else host.querySelector('.ink-select')?.remove();
 }
@@ -378,12 +431,24 @@ document.addEventListener('copy',e=>{
 function enableReadingSelection(root){
  let drag=null;
  function caret(e){
+  const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('.ink-select span');
+  if(hit&&root.contains(hit)&&hit.firstChild?.nodeType===3&&!hit.closest('[dir=rtl]')){
+   const node=hit.firstChild,range=new Range();
+   let lo=0,hi=node.length;
+   while(lo<hi){
+    const mid=(lo+hi)>>1;
+    range.setStart(node,mid);range.setEnd(node,mid+1);
+    const b=range.getBoundingClientRect();
+    if(e.clientX<(b.left+b.right)/2)hi=mid;else lo=mid+1;
+   }
+   range.setStart(node,lo);range.collapse(true);return range;
+  }
   const r=document.caretRangeFromPoint(e.clientX,e.clientY);
   return r&&root.contains(r.startContainer)?r:null;
  }
  root.addEventListener('pointerdown',e=>{
   if(e.button!==0||root.closest('.editing'))return;
-  if(e.pointerType==='pen'||e.altKey){
+  if(!root.closest('.ink-select')?.q?.reading&&((e.pointerType==='pen'&&S.tool!=='pointer')||e.altKey)){
    getSelection().removeAllRanges();e.stopPropagation();
    if(root.closest('.page-ghost'))ghostPointerDown(e);else pointerDown(e);
    return;
@@ -391,12 +456,14 @@ function enableReadingSelection(root){
   e.stopPropagation();
   if(e.pointerType==='touch'||e.shiftKey)return;
   const r=caret(e);if(!r)return;
+  if(e.detail<2)getSelection().collapse(r.startContainer,r.startOffset);
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,r};
   e.stopPropagation();
  });
  root.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId||!(e.buttons&1)||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<3)return;
   const r=caret(e);if(!r)return;
+  e.preventDefault();
   if(!root.hasPointerCapture(e.pointerId))root.setPointerCapture(e.pointerId);
   getSelection().setBaseAndExtent(drag.r.startContainer,drag.r.startOffset,r.startContainer,r.startOffset);
  });
@@ -437,7 +504,7 @@ async function resizeReader(delta){
 
 function renderEditor(){
  extUnmount();const d=doc();
- view.innerHTML=`<main class="editor">${titlebar(['home','返回笔记库'],`<button class="icon-btn" data-action="undo" title="撤销 (Ctrl Z)" aria-label="撤销">${icon('undo')}</button><button class="icon-btn" data-action="redo" title="重做 (Ctrl Shift Z)" aria-label="重做">${icon('redo')}</button><span class="bar-sep"></span><label class="icon-toggle" title="仅用笔书写：开启后只有触控笔能书写，手指用于滚动"><input type="checkbox" id="pen-only" ${S.penOnly?'checked':''} aria-label="仅用笔书写">${icon('pen')}</label><button class="icon-btn" data-action="date" title="在当前页插入日期" aria-label="插入日期">${icon('date-add')}</button><button class="icon-btn comment-pane-toggle" data-action="comments" title="页面批注" aria-label="页面批注">${icon('comment')}<span class="count-badge" id="comment-count">${roots(page()).length}</span></button><button class="icon-btn" data-action="find" title="查找原文与批注 (Ctrl F)" aria-label="查找">${icon('search')}</button><button class="btn tonal" data-action="export" title="导出 PDF 或备份 (Ctrl Shift E)">${icon('download')}<span class="btn-label">导出</span></button><button class="icon-btn" data-action="editor-menu" title="页面与笔记操作" aria-label="更多操作">${icon('more-v')}</button>`,`<button class="icon-btn ${S.sidebar?'on':''}" data-action="toggle-sidebar" title="页面缩略图" aria-label="页面缩略图" aria-pressed="${S.sidebar}">${icon('pages')}</button>`)}
+ view.innerHTML=`<main class="editor ${d.kind==='ebook'?'reader-only':''}">${titlebar(['home','返回笔记库'],`<button class="icon-btn" data-action="undo" title="撤销 (Ctrl Z)" aria-label="撤销">${icon('undo')}</button><button class="icon-btn" data-action="redo" title="重做 (Ctrl Shift Z)" aria-label="重做">${icon('redo')}</button><span class="bar-sep"></span><label class="icon-toggle" title="仅用笔书写：开启后只有触控笔能书写，手指用于滚动"><input type="checkbox" id="pen-only" ${S.penOnly?'checked':''} aria-label="仅用笔书写">${icon('pen')}</label><button class="icon-btn" data-action="date" title="在当前页插入日期" aria-label="插入日期">${icon('date-add')}</button><button class="icon-btn comment-pane-toggle" data-action="comments" title="页面批注" aria-label="页面批注">${icon('comment')}<span class="count-badge" id="comment-count">${roots(page()).length}</span></button><button class="icon-btn" data-action="find" title="查找原文与批注 (Ctrl F)" aria-label="查找">${icon('search')}</button><button class="btn tonal" data-action="export" title="导出 PDF 或备份 (Ctrl Shift E)">${icon('download')}<span class="btn-label">导出</span></button><button class="icon-btn" data-action="editor-menu" title="页面与笔记操作" aria-label="更多操作">${icon('more-v')}</button>`,`<button class="icon-btn ${S.sidebar?'on':''}" data-action="toggle-sidebar" title="页面缩略图" aria-label="页面缩略图" aria-pressed="${S.sidebar}">${icon('pages')}</button>`)}
  <div id="quote-actions" role="toolbar" aria-label="选中文字" hidden><button id="pick-copy" data-action="pick-copy">复制</button><button id="quote-mark" data-action="quote-mark">高亮</button><button data-action="quote-line">下划线</button></div>
  <div class="editor-body">
   <aside class="page-sidebar ${S.sidebar?'':'collapsed'}" aria-label="页面"><div class="page-side-title"><select id="thumb-filter" aria-label="页面筛选"><option value="all">全部页面</option><option value="bookmark">书签页</option></select><span class="spacer"></span><span class="count-badge" id="side-page-count">${d.pages.length}</span></div><div class="page-thumbs" id="page-thumbs"></div><div class="page-side-bottom"><button class="btn tonal block" data-action="add-page">${icon('plus')}添加页面</button></div></aside>
@@ -450,7 +517,7 @@ function renderEditor(){
     <div class="tool-group">
     <button class="tool-btn" data-action="toolbox" title="画笔设置与更多工具" aria-label="画笔设置与更多工具">${glyph('settings')}</button>
     <button class="tool-btn" data-action="ruler" aria-pressed="false" title="直尺 · 拖动旋转手柄或用双指旋转" aria-label="直尺"><svg class="gx-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3"/></svg></button>
-    ${TOOLS.map(([v,i,l,k])=>`<button class="tool-btn ${S.tool===v?'active':''}" data-action="tool" data-value="${v}" title="${l} (${k})" aria-label="${l}" aria-pressed="${S.tool===v}">${icon(i)}</button>`).join('')}</div>
+    ${TOOLS.map(([v,i,l,k])=>`<button class="tool-btn ${S.tool===v?'active':''}" data-action="tool" data-value="${v}" title="${l} (${k})" aria-label="${l}" aria-pressed="${S.tool===v}">${v==='pointer'?'<svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 2L20 14L13 15L17 22L13 23L9 16L4 21Z" fill="currentColor"/></svg>':icon(i)}</button>`).join('')}</div>
     <span class="tb-sep"></span>
     <div id="gx-mode" hidden></div><div class="color-dots" id="color-dots"></div>
     <span class="tb-sep"></span>
@@ -495,7 +562,7 @@ function refreshTools(){
   $('#custom-color').oninput=e=>{if(S.tool==='marker')S.marker=e.target.value;else S.color=e.target.value;document.querySelectorAll('.color-dot').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-pressed','false');});e.target.parentElement.classList.add('active');e.target.parentElement.style.setProperty('--swatch',e.target.value);syncTools();};}
  const width=$('#pen-width'),isMarker=S.tool==='marker',isText=S.tool==='text';
  width.min=eraser?6:isText?10:isMarker?6:.5;width.max=eraser?60:isText?48:isMarker?35:8;width.step=eraser||isText||isMarker?1:.1;width.value=eraser?S.eraserSize:isText?S.textSize:isMarker?S.markerWidth:S.width;$('#width-label').textContent=width.value;width.setAttribute('aria-label',eraser?'橡皮擦大小':isText?'文字字号':'笔迹粗细');width.parentElement.title=eraser?'橡皮擦大小':isText?'文字字号':'笔迹粗细';fillRange(width);
- const hints={pen:'画笔 · 自由书写，触控笔支持压感',marker:'荧光笔 · 半透明标记',eraser:S.eraserMode==='partial'?'局部擦除 · 只擦掉经过的部分，再按 E 切换为整笔擦除':'整笔擦除 · 碰到就删除整条笔迹，再按 E 切换为局部擦除',text:'文字 · 点击空白处新建文本框，点已有文字直接修改；可粘贴或拖入带格式的内容、Markdown 和公式，Esc 完成',rect:'矩形 · 拖动绘制方框',lasso:'套索 · 框选后拖动，Ctrl C 复制，Delete 删除，双击文字编辑',hand:'浏览 · 拖动平移页面',comment:'批注 · 点击页面固定位置，或先框选笔迹'};
+ const hints={pointer:'鼠标选择 · 拖选文字或框选对象',pen:'画笔 · 自由书写，触控笔支持压感',marker:'荧光笔 · 半透明标记',eraser:S.eraserMode==='partial'?'局部擦除 · 只擦掉经过的部分，再按 E 切换为整笔擦除':'整笔擦除 · 碰到就删除整条笔迹，再按 E 切换为局部擦除',text:'文字 · 点击空白处新建文本框，点已有文字直接修改；可粘贴或拖入带格式的内容、Markdown 和公式，Esc 完成',rect:'矩形 · 拖动绘制方框',lasso:'套索 · 框选后拖动，Ctrl C 复制，Delete 删除，双击文字编辑',hand:'浏览 · 拖动平移页面',comment:'批注 · 点击页面固定位置，或先框选笔迹'};
  const badge=$('#gx-mode');
  const mode=extraTools[S.tool]||(S.tool==='text'&&S.writing.body&&canFlow()?'正文':null)||(S.tool==='pen'&&{dash:'虚线',calligraphy:'书法',speed:'速度',taper:'渐细'}[S.writing.nib]);
  if(badge){badge.hidden=!mode;badge.textContent=mode||'';}
@@ -559,8 +626,8 @@ function drawInk(){const canvas=$('#ink-canvas'),p=page();if(!canvas||!p)return;
 function selectionRect(a,b){return{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};}
 function selectionBounds(){const bs=page().annotations.filter(a=>S.selection.has(a.id)).map(bounds);if(!bs.length)return null;const x=Math.min(...bs.map(b=>b.x)),y=Math.min(...bs.map(b=>b.y));return{x,y,w:Math.max(...bs.map(b=>b.x+b.w))-x,h:Math.max(...bs.map(b=>b.y+b.h))-y};}
 function pointerDown(e){
- if(!page()||e.button!==0||gesture||textarea)return;if(S.penOnly&&e.pointerType!=='pen'&&S.tool!=='hand')return;
- if(!$('#page-loading').hidden)return;e.preventDefault();let p=point(e);const tool=e.pointerType==='pen'&&S.tool==='hand'&&(page().reading||page().sourceIndex!=null)?'pen':S.tool;
+ if(!page()||e.button!==0||gesture||textarea)return;if(S.penOnly&&e.pointerType!=='pen'&&!['pointer','hand'].includes(S.tool)&&!page().reading)return;
+ if(!$('#page-loading').hidden)return;e.preventDefault();let p=point(e);const tool=page().reading?'hand':S.tool==='pointer'?'lasso':e.pointerType==='pen'&&S.tool==='hand'&&page().sourceIndex!=null?'pen':S.tool;
  const tape=page().annotations.findLast(a=>a.tape&&hitAnnotation(a,p,0));
  if(tape&&['hand','tape','pen'].includes(tool)){const before=pageSnapshot();tape.open=!tape.open;remember(before);redrawPage();return;}
  const snap=(tool==='pen'||tool==='marker')?ruler?.snap(e,p):null;
@@ -1322,7 +1389,7 @@ function showHelp(){
  const rows=[['画笔 · 荧光笔 · 橡皮擦',keys('P','H','E')],['文字 · 矩形 · 套索',keys('T','R','L')],['拖动浏览 · 插入批注',keys('V','C')],['撤销 · 重做',keys('Ctrl Z','Ctrl Shift Z')],['保存',keys('Ctrl S')],['文档内查找 · 搜索笔记',keys('Ctrl F','Ctrl K')],['导出 PDF',keys('Ctrl Shift E')],['缩放页面',keys('Ctrl 滚轮')],['翻页',keys('PageUp','PageDown')],['复制 · 剪切 · 粘贴所选',keys('Ctrl C','Ctrl X','Ctrl V')],['复制一份 · 全选',keys('Ctrl D','Ctrl A')],['删除所选内容',keys('Delete')],['切换整笔 / 局部擦除',keys('E','再按 E')],['分屏打开另一本',keys('Ctrl \\')],['完成文字 · 发送回复',keys('Ctrl Enter')]];
  dialog('快捷键与帮助',`<div class="shortcut-list">${rows.map(([a,b])=>`<div class="menu-row"><span>${a}</span><span class="keys">${b}</span></div>`).join('')}</div><div class="help-grid"><div><strong>${icon('pen')}书写</strong><p>开启「仅用笔」后只有触控笔能书写，手指用于滚动。画笔会随笔压变化粗细。</p></div><div><strong>${icon('lasso')}套索</strong><p>框出内容后可拖动、复制、粘贴或删除；双击文字直接修改。</p></div><div><strong>${icon('title')}页面标题</strong><p>在页面顶部写标题，日期和时间显示在标题下方。第 1 页的标题会同步成笔记名称。</p></div><div><strong>${icon('split')}分屏</strong><p>点击顶栏的分屏按钮，在右侧打开另一本笔记，两边各自编辑、各自保存。</p></div><div><strong>${icon('eraser')}橡皮擦</strong><p>「整笔」碰到就删除整条笔迹；「局部」只擦掉经过的部分。</p></div><div><strong>${icon('comment')}批注与帖子</strong><p>批注固定在页面或笔迹上；帖子一页一帖，可多楼层、逐层回复。</p></div><div><strong>${icon('shield')}保存</strong><p>笔记自动保存在本机。左下角「笔记库文件夹」可以选一个文件夹（网盘同步文件夹、U 盘都行），全部笔记会以普通文件放在里面，和侧边栏一致；复制进去的 PDF、电子书会自动导入。</p></div></div>`);
 }
-async function settings(){const storage=await navigator.storage?.estimate?.().catch(()=>({}));const used=(storage?.usage||0)/1024/1024;dialog('偏好设置',`<button id="gx-manage" type="button"><strong>模板管理</strong><span>导入与导出　›</span></button><div class="settings-section"><label class="switch setting-switch"><input type="checkbox" id="setting-pen" role="switch" ${S.penOnly?'checked':''}><span class="switch-track" aria-hidden="true"></span><span class="switch-label"><strong>仅允许触控笔书写</strong><small>${NATIVE?'开启后手指只用来滚动和缩放；关闭时一指书写，两指滚动和缩放。第一次用触控笔时会自动开启。':'手指用于滚动和缩放；关闭时鼠标、触控笔和手指都可以书写。'}</small></span></label></div><div class="field-label">翻页方式</div>${scrollModeChoice(S.scrollMode)}<p class="field-hint">连续滚动：页面上下相连，像 PDF 阅读器一样一直滚下去。单页翻页：一次显示一页，滚到页面底部再滚动就翻到下一页。</p><div class="field-label">书写工具栏位置</div>${dockChoice(S.toolbarDock)}<p class="field-hint">也可以直接拖动工具栏左端的把手，放到页面的任意一边。</p><div class="field-label">本机笔记</div><div class="storage-meter" style="--amount:${Math.min(100,Math.max(1,(storage?.usage||0)/(storage?.quota||1)*100))}%"><span></span></div><p class="storage-text">${S.docs.length} 本笔记 · 已使用约 ${used.toFixed(1)} MB</p>${NATIVE?'<p class="help-note">笔记保存在这台设备的应用数据中。<strong>卸载墨页会同时删除这些笔记</strong>：换手机或卸载之前，请先在「导入导出」里一键导出全部笔记。</p>':'<p class="help-note">笔记保存在这台电脑的应用数据中，同时可以在「笔记库文件夹」里放一份普通文件。换电脑时，在新电脑上选同一个文件夹即可。</p>'}<div class="menu-choices"><button type="button" id="settings-plugins">${icon('plugin')}<span>插件<small>启用、停用、安装或卸载功能模块（画布、帖子、阅读…）</small></span></button><button type="button" id="settings-exchange">${icon('folder')}${NATIVE?'<span>导入导出<small>一键导出全部笔记（.zip），或导入 .inknote 备份和导出的压缩包</small></span>':'<span>笔记库文件夹<small>笔记以普通文件放在你选的文件夹里，和侧边栏一致；复制进去的文件自动导入</small></span>'}</button><button type="button" id="settings-converter">${icon('reading')}<span>选择 Calibre 转换组件<small>用于 MOBI、AZW3、RTF 等格式；需先在本机安装 Calibre</small></span></button><button type="button" id="settings-help">${icon('help')}<span>快捷键与使用帮助</span></button></div>${actions('保存设置')}`,{submit:async f=>{S.penOnly=$('#setting-pen').checked;await store.setSetting('penOnly',S.penOnly);setToolbarDock(f.get('dock'));setScrollMode(f.get('scrollMode'),{quiet:true});closeModal();if(S.active&&$('#pen-only')){$('#pen-only').checked=S.penOnly;updateTouch();}toast('设置已保存');}});$('#gx-manage').onclick=()=>run(()=>transfer(dialog,download));$('#settings-help').onclick=showHelp;$('#settings-plugins').onclick=()=>run(async()=>{closeModal();await pluginManager();});$('#settings-exchange').onclick=()=>run(async()=>{closeModal();await exchangeDialog();});$('#settings-converter').onclick=()=>run(async()=>{if(!window.desktop?.chooseConverter)throw new Error('请在独立桌面版中选择 Calibre 的 ebook-convert.exe');const r=await window.desktop.chooseConverter();if(r?.error)throw new Error(r.error);if(r?.selected)toast('Calibre 转换组件已设置');});}
+async function settings(){const storage=await navigator.storage?.estimate?.().catch(()=>({}));const used=(storage?.usage||0)/1024/1024;dialog('偏好设置',`<button id="gx-manage" type="button"><strong>模板管理</strong><span>导入与导出　›</span></button><div class="settings-section"><label class="switch setting-switch"><input type="checkbox" id="setting-pen" role="switch" ${S.penOnly?'checked':''}><span class="switch-track" aria-hidden="true"></span><span class="switch-label"><strong>仅允许触控笔书写</strong><small>${NATIVE?'开启后手指只用来滚动和缩放；关闭时一指书写，两指滚动和缩放。第一次用触控笔时会自动开启。':'手指用于滚动和缩放；关闭时鼠标、触控笔和手指都可以书写。'}</small></span></label></div><div class="field-label">翻页方式</div>${scrollModeChoice(S.scrollMode)}<p class="field-hint">连续滚动：页面上下相连，像 PDF 阅读器一样一直滚下去。单页翻页：一次显示一页，滚到页面底部再滚动就翻到下一页。</p><div class="field-label">书写工具栏位置</div>${dockChoice(S.toolbarDock)}<p class="field-hint">也可以直接拖动工具栏左端的把手，放到页面的任意一边。</p><div class="field-label">本机笔记</div><div class="storage-meter" style="--amount:${Math.min(100,Math.max(1,(storage?.usage||0)/(storage?.quota||1)*100))}%"><span></span></div><p class="storage-text">${S.docs.length} 本笔记 · 已使用约 ${used.toFixed(1)} MB</p>${NATIVE?'<p class="help-note">笔记保存在这台设备的应用数据中。<strong>卸载墨页会同时删除这些笔记</strong>：换手机或卸载之前，请先在「导入导出」里一键导出全部笔记。</p>':'<p class="help-note">笔记保存在这台电脑的应用数据中，同时可以在「笔记库文件夹」里放一份普通文件。换电脑时，在新电脑上选同一个文件夹即可。</p>'}<div class="menu-choices"><button type="button" id="settings-theme">${glyph('palette')}配色与外观</button><button type="button" id="settings-exchange">${icon('folder')}${NATIVE?'<span>导入导出<small>一键导出全部笔记（.zip），或导入 .inknote 备份和导出的压缩包</small></span>':'<span>笔记库文件夹<small>笔记以普通文件放在你选的文件夹里，和侧边栏一致；复制进去的文件自动导入</small></span>'}</button><button type="button" id="settings-converter">${icon('reading')}<span>选择 Calibre 转换组件<small>用于 MOBI、AZW3、RTF 等格式；需先在本机安装 Calibre</small></span></button><button type="button" id="settings-help">${icon('help')}<span>快捷键与使用帮助</span></button></div>${actions('保存设置')}`,{submit:async f=>{S.penOnly=$('#setting-pen').checked;await store.setSetting('penOnly',S.penOnly);setToolbarDock(f.get('dock'));setScrollMode(f.get('scrollMode'),{quiet:true});closeModal();if(S.active&&$('#pen-only')){$('#pen-only').checked=S.penOnly;updateTouch();}toast('设置已保存');}});$('#gx-manage').onclick=()=>run(()=>transfer(dialog,download));$('#settings-help').onclick=showHelp;$('#settings-theme').onclick=themeDialog;$('#settings-exchange').onclick=()=>run(async()=>{closeModal();await exchangeDialog();});$('#settings-converter').onclick=()=>run(async()=>{if(!window.desktop?.chooseConverter)throw new Error('请在独立桌面版中选择 Calibre 的 ebook-convert.exe');const r=await window.desktop.chooseConverter();if(r?.error)throw new Error(r.error);if(r?.selected)toast('Calibre 转换组件已设置');});}
 async function newDiscussion(initial={}){
  let images=[],reading=false;
  dialog('新建帖子',`<label class="field-label" for="post-title">标题</label><input class="field-input" name="title" id="post-title" maxlength="160" required placeholder="这一页想记录什么？" autocomplete="off"><label class="field-label" for="post-body">主楼 · 1楼</label><textarea class="field-input" name="body" id="post-body" rows="6" maxlength="20000" placeholder="写下正文。发表后可以继续发 2 楼、3 楼，或逐层回复。" required></textarea><div class="compose-image-row"><label class="btn tonal small" for="post-image-files">${icon('image')}添加图片</label><input id="post-image-files" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple><span class="field-hint">最多 12 张，显示为正方形缩略图，点击看原图</span></div><div class="comment-images" id="post-images-preview"></div><p class="help-note">每个帖子单独占一页，创建日期和时间自动记录。</p>${actions('发表帖子')}`,{submit:async f=>{
@@ -2216,27 +2283,18 @@ window.__inknoteLibrary=()=>({busy:EXCHANGE.busy,scheduled:!!EXCHANGE.scheduled,
 // The page editor calls the active note's page extension at a few fixed points: mount → pageShown → changed → unmount,
 // underlay (drawn under the live annotations) and displayAnnotations (thumbnails, page pictures, PDF export).
 let mountedExt=null,pluginState={},pluginsReady=false;
-const nativePlugins=NATIVE?Native.pluginBridge():null;let nativePluginRoot=null;
-// The Android build keeps the built-in plugins in builtin-plugins/: Capacitor reserves a top-level plugins/ folder for Cordova.
-const BUILTIN_DIR=Native.NATIVE?'builtin-plugins/':'plugins/';
-const pluginBridge=()=>{if(nativePlugins)return nativePlugins;try{return window.desktop?.plugins?window.desktop:(EMBED&&window.parent.desktop?.plugins?window.parent.desktop:null);}catch{return null;}};
-const pluginFolders=()=>pluginBridge()?.capabilities?.folders!==false;
-async function pcall(channel,payload){const b=pluginBridge();if(!b)throw new Error('安装插件只在墨页桌面版中可用。');const r=await b.plugins(channel,payload);if(r?.error)throw new Error(r.error);return r?.value;}
+const BUILTIN_DIR='plugins/';
 function extCall(name){const d=S.active?doc():null,p=d?page():null;if(!p||d.kind==='discussion')return;const ext=P.pageExtension(d);if(!ext?.[name])return;try{ext[name](p);}catch(e){console.error('plugin '+name,e);}}
 function extUnmount(){const m=mountedExt;mountedExt=null;if(m?.unmount){try{m.unmount();}catch(e){console.error('plugin unmount',e);}}}
 function displayAnns(q,d=doc()){const ext=P.pageExtension(d);if(ext?.displayAnnotations&&q.ext?.[ext.key]){try{const list=ext.displayAnnotations(q);if(Array.isArray(list))return list;}catch(e){console.error('plugin displayAnnotations',e);}}return q.annotations;}
-function unsupportedFile(name){const ext=name.split('.').pop().toLowerCase(),owner=P.plugins().find(p=>p.manifest.fileTypes?.includes(ext));if(owner)return `打开 .${ext} 文件需要「${owner.manifest.name}」插件，请在「设置 → 插件」中${owner.removed?'重新安装':'启用'}它。`;return `墨页还不能打开 .${ext} 文件：没有插件处理这种格式。`;}
+function unsupportedFile(name){return '无法读取此文件格式 '+name;}
 function refreshAccept(){const input=$('#file-input');if(!input)return;if(NATIVE){input.removeAttribute('accept');return;}const exts=new Set(['inknote']);for(const i of P.importers())for(const e of i.extensions)exts.add(e);input.accept=[...exts].map(e=>'.'+e).join(',');}
 function copyText(text){const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();return ok;}
 function pluginMenu(title,items,{subtitle=''}={}){
  dialog(title,`<div class="menu-choices">${items.map((it,i)=>it.separator?'<div class="menu-sep"></div>':`<button type="button" data-menu-item="${i}" class="${it.danger?'danger':''}" ${it.disabled?'disabled':''}>${icon(it.icon||'chevron')}<span>${E(it.label)}${it.sub?`<small>${E(it.sub)}</small>`:''}</span></button>`).join('')}</div>`,{subtitle});
  modal.querySelectorAll('[data-menu-item]').forEach(b=>b.onclick=()=>{const it=items[+b.dataset.menuItem];closeModal();run(()=>it.run?.());});
 }
-function pluginMissing(d){
- const o=P.ownerOf(d);
- if(o&&!o.error){dialog('需要插件',`<p class="help-note">「${E(d.title)}」需要「${E(o.manifest.name)}」插件才能打开。这个插件现在${o.removed?'已卸载':'停用了'}，笔记内容都还在。</p><div class="modal-actions"><button class="btn ghost" type="button" data-cancel>取消</button><button class="btn primary" type="button" id="enable-owner">${o.removed?'重新安装并打开':'启用并打开'}</button></div>`);$('#enable-owner').onclick=()=>run(async()=>{closeModal();await setPluginEnabled(o.manifest.id,true);await openDoc(d.id);});return;}
- dialog('需要插件',`<p class="help-note">「${E(d.title)}」由${o?`「${E(o.manifest.name)}」插件创建，但这个插件启动失败：${E(o.error)}`:'一个还没有安装的插件创建，请先安装对应的插件'}。笔记内容都还在，也可以先在「⋮」菜单里导出备份。</p>${actions('知道了')}`,{submit:()=>closeModal()});
-}
+function pluginMissing(d){toast('此文档需要旧版扩展，可从文档菜单导出备份',true);}
 const pluginServices={
  appVersion:APP_VERSION,icon:(n,c)=>icon(n,c),escape:s=>E(s),toast,dialog,closeModal,ask,actions,run,menu:pluginMenu,
  refreshLibrary:()=>{if(pluginsReady&&!S.active&&$('.gx-main'))renderLibrary();},
@@ -2260,82 +2318,15 @@ const pluginServices={
  },
 };
 const makeApi=p=>P.createApi(p,pluginServices);
-const userBase=id=>nativePluginRoot?nativePluginRoot+encodeURIComponent(id)+'/':new URL(`user-plugins/${encodeURIComponent(id)}/`,location.href).href;
-async function userPluginSources(){if(!pluginBridge())return [];if(nativePlugins&&!nativePluginRoot){try{nativePluginRoot=await Native.pluginRoot();}catch(e){console.warn('plugin folder',e);return [];}}try{return (await pcall('plugins:list')||[]).map(x=>({id:x.id,base:userBase(x.id),source:'user',stamp:x.stamp}));}catch(e){console.warn('user plugins',e);return [];}}
 async function loadPlugins(){
- pluginState=await store.setting('plugins')||{};
- let builtin=[];try{builtin=await (await fetch(BUILTIN_DIR+'builtin.json',{cache:'no-store'})).json();}catch(e){console.warn('built-in plugins',e);}
- const sources=(Array.isArray(builtin)?builtin:[]).filter(id=>typeof id==='string'&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(id)).map(id=>({id,base:new URL(`${BUILTIN_DIR}${id}/`,location.href).href,source:'builtin'}));
- sources.push(...await userPluginSources());
+ const sources=['time-canvas','plain-canvas','matrix-canvas','discussion','reader'].map(id=>({id,base:new URL(`${BUILTIN_DIR}${id}/`,location.href).href,source:'builtin'}));
+ pluginState={};
  await P.discover(sources,pluginState,APP_VERSION);await P.activateAll(makeApi);
  pluginsReady=true;refreshAccept();
 }
 setPageDecorator((ctx,q)=>{for(const c of P.canvasTypes()){const h=c.page;if(h?.decorate&&q.ext?.[h.key]){try{h.decorate(ctx,q);}catch(e){console.error('plugin decorate',e);}}}});
 P.onPluginsChanged(()=>{if(!pluginsReady)return;refreshAccept();if(!S.active&&$('.gx-main'))renderLibrary();});
 window.__inknoteState=()=>({active:S.active,view:S.view,pluginsReady,embedded:EMBED});  // read-only, for tests and diagnostics
-async function savePluginState(){await store.setSetting('plugins',pluginState);}
-async function leaveIfOpen(id){const uses=x=>{const d=S.docs.find(y=>y.id===x);return d&&(P.ownerOf(d)?.manifest.id===id||P.docTypeOf(d)?.pluginId===id);};if((S.active&&uses(S.active))||(S.split&&uses(S.split.id)))await goHome();}
-async function setPluginEnabled(id,on){
- const p=P.plugin(id);if(!p)return;if(!on)await leaveIfOpen(id);
- pluginState[id]={enabled:on,removed:on?false:!!pluginState[id]?.removed};await savePluginState();
- p.enabled=on;if(on){p.removed=false;await P.activate(id,makeApi);if(p.error)throw new Error(`「${p.manifest.name}」启动失败：${p.error}`);}else{await P.deactivate(id);P.removeStyles(id);}
-}
-async function uninstallPlugin(id){
- const p=P.plugin(id);if(!p)return;await leaveIfOpen(id);await P.deactivate(id);P.removeStyles(id);
- if(p.source==='user'){await pcall('plugins:remove',{id});P.forget(id);pluginState[id]={enabled:true,removed:false};
-  if(p.builtinBase){await P.discover([{id,base:p.builtinBase,source:'builtin'}],pluginState,APP_VERSION);await P.activate(id,makeApi);}}
- else{p.enabled=false;p.removed=true;pluginState[id]={enabled:false,removed:true};}
- await savePluginState();
-}
-async function afterInstall(id,stamp){
- if(P.plugin(id)?.active){await leaveIfOpen(id);await P.deactivate(id);}P.removeStyles(id);
- pluginState[id]={enabled:true,removed:false};await savePluginState();
- await P.discover([{id,base:userBase(id),source:'user',stamp}],pluginState,APP_VERSION);
- const p=await P.activate(id,makeApi);if(p?.error)throw new Error(`「${p.manifest.name}」已复制到插件文件夹，但没有启动：${p.error}`);
- toast(`插件「${p.manifest.name}」已安装并启用`);
-}
-async function installPluginFile(file){
- if(!window.JSZip)throw new Error('解压组件没有加载。');if(file.size>64*1024*1024)throw new Error('插件包超过 64 MB。');
- const zip=await window.JSZip.loadAsync(file),names=Object.keys(zip.files).filter(n=>!zip.files[n].dir);
- const mf=names.filter(n=>n.split('/').pop()==='plugin.json').sort((a,b)=>a.split('/').length-b.split('/').length)[0];if(!mf)throw new Error('插件包里没有 plugin.json。');
- const prefix=mf.slice(0,-'plugin.json'.length),manifest=P.checkManifest(JSON.parse(await zip.file(mf).async('string')));
- const files=[];let total=0;
- for(const n of names){if(!n.startsWith(prefix))continue;const rel=n.slice(prefix.length);if(!rel||rel.split('/').some(x=>!x||x==='..'||x.startsWith('.')))continue;const bytes=await zip.file(n).async('uint8array');total+=bytes.length;if(total>64*1024*1024||files.length>=2000)throw new Error('插件包过大。');files.push({path:rel,bytes});}
- const r=await pcall('plugins:install',{id:manifest.id,files});await afterInstall(manifest.id,r.stamp);
-}
-async function rescanPlugins({quiet=false}={}){
- const list=await userPluginSources(),changes=[];
- for(const src of list){const cur=P.plugin(src.id);if(cur&&cur.source==='user'&&cur.stamp===src.stamp)continue;if(cur?.active){await leaveIfOpen(src.id);await P.deactivate(src.id);}P.removeStyles(src.id);await P.discover([src],pluginState,APP_VERSION);const p=P.plugin(src.id);if(p.enabled&&!p.error)await P.activate(src.id,makeApi);changes.push(p.manifest.name);}
- for(const p of P.plugins())if(p.source==='user'&&!list.some(x=>x.id===p.manifest.id)){const id=p.manifest.id;await leaveIfOpen(id);await P.deactivate(id);P.removeStyles(id);P.forget(id);if(p.builtinBase){await P.discover([{id,base:p.builtinBase,source:'builtin'}],pluginState,APP_VERSION);await P.activate(id,makeApi);}changes.push(p.manifest.name);}
- if(changes.length)toast(`插件文件夹有变化，已更新：${changes.join('、')}`);else if(!quiet)toast('插件文件夹没有变化');
- return changes.length;
-}
-let rescanTimer=0;window.addEventListener('focus',()=>{if(!pluginsReady||EMBED||!pluginBridge())return;clearTimeout(rescanTimer);rescanTimer=setTimeout(()=>run(()=>rescanPlugins({quiet:true})),400);});
-async function pluginManager(){
- const bridge=!!pluginBridge(),folders=bridge&&pluginFolders(),all=P.plugins(),order=p=>p.source==='builtin'?0:1;
- const row=p=>`<div class="plugin-row ${p.enabled?'':'off'}" data-plugin="${E(p.manifest.id)}"><span class="plugin-icon">${pIcon(p.manifest.icon,p.manifest.id)}</span><div class="plugin-text"><strong>${E(p.manifest.name)}</strong><span class="plugin-meta">${E(p.manifest.version)} · ${p.source==='user'?'已安装':'内置'}${p.manifest.author?' · '+E(p.manifest.author):''}</span><small>${E(p.manifest.description)}</small>${p.error?`<small class="plugin-error">${E(p.error)}</small>`:''}</div><label class="switch plugin-switch" title="${p.enabled?'点击停用':'点击启用'}"><input type="checkbox" role="switch" data-plugin-toggle ${p.enabled?'checked':''} ${p.error?'disabled':''} aria-label="启用「${E(p.manifest.name)}」"><span class="switch-track" aria-hidden="true"></span></label><button type="button" class="icon-btn" data-plugin-remove title="卸载" aria-label="卸载「${E(p.manifest.name)}」">${icon('trash')}</button></div>`;
- const gone=p=>`<div class="plugin-row off" data-plugin="${E(p.manifest.id)}"><span class="plugin-icon">${pIcon(p.manifest.icon,p.manifest.id)}</span><div class="plugin-text"><strong>${E(p.manifest.name)}</strong><span class="plugin-meta">${E(p.manifest.version)} · 内置 · 已卸载</span><small>${E(p.manifest.description)}</small></div><button type="button" class="btn tonal small" data-plugin-restore>${icon('install')}重新安装</button></div>`;
- const active=all.filter(p=>!p.removed).sort((a,b)=>order(a)-order(b)),removed=all.filter(p=>p.removed);
- dialog('插件',`<p class="help-note">墨页本身是一个载体：能新建和打开什么，由下面的插件决定。停用或卸载插件后，它的入口会隐藏，已有笔记都会保留，重新启用即可打开。</p><div class="plugin-list">${active.map(row).join('')||'<p class="help-note">还没有插件。</p>'}</div>${removed.length?`<div class="field-label">已卸载的内置插件</div><div class="plugin-list">${removed.map(gone).join('')}</div>`:''}
-  <div class="menu-choices">${bridge?`<button type="button" id="plugin-install-file">${icon('install')}<span>从文件安装插件…<small>.inkplugin 或 .zip 插件包</small></span></button>${folders?`<button type="button" id="plugin-install-folder">${icon('folder-open')}<span>从文件夹安装插件…<small>选一个包含 plugin.json 的文件夹</small></span></button><button type="button" id="plugin-open-folder">${icon('folder')}<span>打开插件文件夹<small>也可以把插件文件夹直接复制进去，回到墨页时会自动扫描</small></span></button>`:''}`:''}<button type="button" id="plugin-guide">${icon('code')}<span>插件开发指南<small>想让其他 AI 做新模块：把需求和这份指南一起发给它</small></span></button></div>${bridge?'':'<p class="field-hint">浏览器预览版只能使用内置插件，安装插件请使用墨页桌面版。</p>'}`,{subtitle:`插件接口版本 ${P.API_VERSION} · 墨页 ${APP_VERSION}`,size:'mid'});
- modal.querySelectorAll('[data-plugin-toggle]').forEach(t=>t.onchange=()=>run(async()=>{const id=t.closest('[data-plugin]').dataset.plugin,name=P.plugin(id)?.manifest.name;try{await setPluginEnabled(id,t.checked);toast(t.checked?`已启用「${name}」`:`已停用「${name}」：入口已隐藏，笔记保留`);}finally{await pluginManager();}}));
- modal.querySelectorAll('[data-plugin-remove]').forEach(b=>b.onclick=()=>{const id=b.closest('[data-plugin]').dataset.plugin,p=P.plugin(id);
-  dialog(`卸载「${p.manifest.name}」？`,`<p class="help-note">${p.source==='user'?'会从插件文件夹删除这个插件。':'这是内置插件，卸载后可以随时在这里重新安装。'}用它创建的笔记都会保留，重新安装后就能打开。</p>${actions('卸载',true)}`,{submit:async()=>{closeModal();try{await uninstallPlugin(id);toast(`已卸载「${p.manifest.name}」`);}finally{await pluginManager();}}});});
- modal.querySelectorAll('[data-plugin-restore]').forEach(b=>b.onclick=()=>run(async()=>{const id=b.closest('[data-plugin]').dataset.plugin;try{await setPluginEnabled(id,true);toast(`已重新安装「${P.plugin(id).manifest.name}」`);}finally{await pluginManager();}}));
- $('#plugin-guide').onclick=()=>run(pluginGuide);
- if(!bridge)return;
- $('#plugin-install-file').onclick=()=>{closeModal();$('#plugin-input').click();};
- if(!folders)return;
- $('#plugin-install-folder').onclick=()=>run(async()=>{closeModal();const r=await pcall('plugins:install-folder');if(r?.id)await afterInstall(r.id,r.stamp);});
- $('#plugin-open-folder').onclick=()=>run(()=>pcall('plugins:open-folder'));
-}
-async function pluginGuide(){
- let md='';try{const r=await fetch('plugin-sdk/'+encodeURIComponent('插件开发指南.md'),{cache:'no-store'});if(r.ok)md=await r.text();}catch{}
- if(!md)throw new Error('找不到插件开发指南文件。');
- dialog('插件开发指南',`<div class="guide-view rich">${markdownToHtml(md)}</div><div class="modal-actions">${pluginBridge()&&pluginFolders()?`<button class="btn ghost" type="button" id="guide-folder">${icon('folder-open')}打开开发包文件夹</button>`:''}<button class="btn tonal" type="button" id="guide-copy">${icon('copy')}复制全文（发给 AI）</button><button class="btn primary" type="button" data-cancel>完成</button></div>`,{subtitle:`插件接口版本 ${P.API_VERSION} · 开发包里还有接口类型文件和示例插件`,size:'wide'});
- $('#guide-copy').onclick=()=>{const ok=copyText(md);toast(ok?'已复制。把它和你的需求一起发给 AI，它就知道新模块要遵守哪些约定':'复制没有成功，请打开开发包文件夹复制文件',!ok);};
- $('#guide-folder')?.addEventListener('click',()=>run(()=>pcall('plugins:open-sdk')));
-}
 let folderBusy=false;
 const currentFolder=()=>S.view.startsWith('folder:')?S.view.slice(7):'';
 const folderView=p=>p?'folder:'+p:'all';
@@ -2381,7 +2372,7 @@ const handlers={
  'folder-menu':b=>folderMenu(b.dataset.value),
  'folder-fold':b=>{const p=b.dataset.value;S.folded.has(p)?S.folded.delete(p):S.folded.add(p);renderLibrary();},
  'guide':async()=>{let d=S.docs.find(x=>x.guide);if(!d){d=makeGuide();await store.save(d);S.docs.push(d);}await openDoc(d.id);},
- 'doc-menu':b=>showDocMenu(b.dataset.id),'rename':()=>renameDoc(),'settings':settings,'help':showHelp,'plugins':()=>pluginManager(),'plugin-tile':b=>{const i=b.dataset.id.indexOf(':'),t=P.tiles().find(x=>x.pluginId===b.dataset.id.slice(0,i)&&x.id===b.dataset.id.slice(i+1));return t?.run();},'plugin-newcard':b=>P.categories().find(x=>x.id===b.dataset.id)?.newCard?.run(),
+ 'doc-menu':b=>showDocMenu(b.dataset.id),'rename':()=>renameDoc(),'settings':settings,'help':showHelp,'plugin-tile':b=>{const i=b.dataset.id.indexOf(':'),t=P.tiles().find(x=>x.pluginId===b.dataset.id.slice(0,i)&&x.id===b.dataset.id.slice(i+1));return t?.run();},'plugin-newcard':b=>P.categories().find(x=>x.id===b.dataset.id)?.newCard?.run(),
  'pick-copy':copyReading,'quote-mark':()=>markQuote(true),'quote-line':()=>markQuote(false),'smaller':()=>resizeReader(-2),'larger':()=>resizeReader(2),'ruler':()=>ruler?.toggle(),'toolbox':toolsPopover,'picture-size':resizePicture,
  'tool':b=>{if(S.tool===b.dataset.value&&['pen','eraser','marker','rect','text'].includes(S.tool))return toolsPopover(b);finishText();if(b.dataset.value==='comment'&&S.selection.size){const box=selectionBounds();startThreadAt({x:box.x+box.w+16,y:Math.max(12,box.y)},[...S.selection]);}S.tool=b.dataset.value;S.selection.clear();refreshTools();drawInk();},
  'color':b=>{if(S.tool==='marker')S.marker=b.dataset.value;else S.color=b.dataset.value;refreshTools();},
@@ -2395,7 +2386,6 @@ const handlers={
 app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b&&!b.disabled){e.stopPropagation();run(()=>handlers[b.dataset.action]?.(b));}});
 app.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-action]:not(button)')){e.preventDefault();const b=e.target;run(()=>handlers[b.dataset.action]?.(b));}});
 $('#file-input').onchange=e=>run(()=>importFiles([...e.target.files]));
-$('#plugin-input').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)run(()=>installPluginFile(f));};
 $('#merge-input').onchange=e=>{const files=[...e.target.files];e.target.value='';run(()=>mergeImport(files.map(f=>({name:f.name,blob:async()=>f})),{explicit:true}));};
 $('#comment-image-input').onchange=e=>run(()=>addCommentImages([...e.target.files]));
 let dragDepth=0;
@@ -2427,7 +2417,7 @@ window.addEventListener('keydown',e=>{
   if(ctrl&&key==='z'){e.preventDefault();run(()=>undo(e.shiftKey));return;}if(ctrl&&key==='y'){e.preventDefault();run(()=>undo(true));return;}
   if(ctrl&&key==='f'){e.preventDefault();toggleFind();return;}if(ctrl&&e.shiftKey&&key==='e'){e.preventDefault();run(doExport);return;}
   if(ctrl&&!e.shiftKey){if(key==='c'||key==='x'||key==='v')return;if(key==='d'){e.preventDefault();if(copySelection(false,true))pasteClipboard();return;}if(key==='a'){e.preventDefault();selectAll();return;}}
-  if(!ctrl&&!e.altKey){const tool={p:'pen',h:'marker',e:'eraser',t:'text',r:'rect',l:'lasso',v:'hand',c:'comment'}[key];if(tool){if(tool==='eraser'&&S.tool==='eraser'){S.eraserMode=S.eraserMode==='partial'?'stroke':'partial';run(()=>store.setSetting('eraserMode',S.eraserMode));toast(S.eraserMode==='partial'?'局部擦除：只擦掉经过的部分':'整笔擦除：碰到就删除整条笔迹');}S.tool=tool;S.selection.clear();refreshTools();drawInk();return;}}
+  if(!page().reading&&!ctrl&&!e.altKey){const tool={a:'pointer',p:'pen',h:'marker',e:'eraser',t:'text',r:'rect',l:'lasso',v:'hand',c:'comment'}[key];if(tool){if(tool==='eraser'&&S.tool==='eraser'){S.eraserMode=S.eraserMode==='partial'?'stroke':'partial';run(()=>store.setSetting('eraserMode',S.eraserMode));toast(S.eraserMode==='partial'?'局部擦除：只擦掉经过的部分':'整笔擦除：碰到就删除整条笔迹');}S.tool=tool;S.selection.clear();refreshTools();drawInk();return;}}
   if((key==='delete'||key==='backspace')&&S.selection.size){e.preventDefault();deleteSelection();}
   if(key==='escape'){getSelection().removeAllRanges();S.selection.clear();drawInk();}if(key==='pagedown'||(page().reading&&key==='arrowright'&&!e.shiftKey)){e.preventDefault();run(()=>goPage(S.page+1));}if(key==='pageup'||(page().reading&&key==='arrowleft'&&!e.shiftKey)){e.preventDefault();run(()=>goPage(S.page-1));}
  }
@@ -2441,7 +2431,7 @@ document.addEventListener('copy',e=>{if(!canvasFocus(e)||!S.selection.size)retur
  toast(`已复制 ${items.length} 项，Ctrl V 粘贴`);});
 document.addEventListener('cut',e=>{if(!canvasFocus(e)||!S.selection.size)return;e.preventDefault();copySelection(true,true);e.clipboardData.setData(CLIP_TYPE,JSON.stringify(S.clipboard));toast('已剪切');});
 document.addEventListener('paste',e=>{
- if(!canvasFocus(e))return;const dt=e.clipboardData;let items=null;
+ if(!canvasFocus(e)||page().reading)return;const dt=e.clipboardData;let items=null;
  try{const raw=dt.getData(CLIP_TYPE);if(raw)items=JSON.parse(raw);}catch{}
  if(Array.isArray(items)&&items.length){e.preventDefault();S.clipboard=items.filter(a=>['pen','marker','text','rect','rich'].includes(a?.type));if(S.clipboard.some(a=>a.type==='rich'))S.clipboard=S.clipboard.map(a=>a.type==='rich'?{...a,html:sanitizeHtml(a.html)}:a);pasteClipboard();return;}
  const html=dt.getData('text/html'),text=dt.getData('text/plain');

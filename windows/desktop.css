@@ -180,3 +180,17 @@ body .gx-ruler[hidden],.editor [data-action=add-page][hidden],.editor [data-acti
 .clip-menu button{display:flex;width:100%;padding:8px 10px;justify-content:space-between;align-items:center;gap:15px;color:inherit;font-size:14px;border-radius:4px}
 .clip-menu small{opacity:.68}
 .rich-box.editing .rich>p:only-child:has(>br:only-child)::before{content:"在此输入文字";font-size:14px}
+.gx-marquee{position:fixed;z-index:900;pointer-events:none;border:1px solid var(--gx-blue);background:color-mix(in srgb,var(--gx-blue) 15%,transparent)}
+.gx-picked{background:var(--gx-soft)!important;outline:2px solid var(--gx-blue);border-radius:10px}
+.gx-batch button:last-child{color:var(--md-error)}
+.gx-books{user-select:none}
+.gx-scroll:focus{outline:0}
+body .reader-only .toolbar,.reader-only .icon-toggle,.reader-only [data-action=date]{display:none!important}
+.ink-canvas[data-tool=pointer]{cursor:default}
+.glass-option{display:flex;align-items:center;justify-content:space-between;padding:14px 4px}
+.glass-option input{width:21px;height:21px;accent-color:var(--gx-blue)}
+:root[data-glass=yes] body :is(.gx-popover,.page-controls,.toolbar,.clip-menu,.rich-toolbar,#quote-actions,#modal){
+ background:color-mix(in srgb,var(--gx-bg) 74%,transparent)!important;backdrop-filter:blur(24px) saturate(145%);border:1px solid #ffffff45;box-shadow:0 5px 20px #10203322,inset 0 1px #ffffff60}
+:root[data-glass=yes] body #view .editor .titlebar{background:linear-gradient(115deg,color-mix(in srgb,var(--gx-bar) 80%,transparent),var(--gx-bar));backdrop-filter:blur(18px)}
+:root[data-glass=no] :is(.gx-popover,.gx-tools,#modal::backdrop){backdrop-filter:none}
+.gx-cover.gx-read,.gx-cover.gx-bound[style*="#3669ab"]{--hue:var(--gx-bar)!important}
