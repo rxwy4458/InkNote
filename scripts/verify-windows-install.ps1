@@ -19,11 +19,13 @@ try {
  if ($appProcess.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report)) { throw 'Installed app failed to report renderer readiness.' }
  $result = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
  if (-not $result.ok -or -not $result.rendererReady -or -not $result.packaged) { throw "Startup check failed: $(Get-Content -Raw -LiteralPath $report)" }
- $registryRoots = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
- $entry = Get-ItemProperty $registryRoots -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'InkNote' -and $_.UninstallString -like ('*' + $installPath + '*') } | Select-Object -First 1
+ $registryRoots = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+ $entry = Get-ItemProperty $registryRoots -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and $_.UninstallString -like ('*' + $installPath + '*') } | Select-Object -First 1
  if (-not $entry) { throw 'No standard Windows uninstall entry was created.' }
+ Write-Host "Verified uninstall entry for $($entry.DisplayName) at $($entry.UninstallString)"
  $uninstall = Get-ChildItem -LiteralPath $installPath -Filter '*Uninstall*.exe' | Select-Object -First 1
  if (-not $uninstall) { throw 'The standard uninstaller was not installed.' }
+ if ($entry.UninstallString -notlike ('*' + $uninstall.FullName + '*')) { throw 'Uninstall command points to another program.' }
  $remove = Start-Process -FilePath $uninstall.FullName -ArgumentList "/S _?=$installPath" -Wait -PassThru
  if ($remove.ExitCode -ne 0) { throw "Uninstaller exited with code $($remove.ExitCode)." }
  if (Test-Path -LiteralPath (Join-Path $installPath 'InkNote.exe')) { throw 'App executable remains after uninstall.' }
