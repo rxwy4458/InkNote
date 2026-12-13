@@ -1075,10 +1075,9 @@ class InteractionController(
             effectiveTool == Tool.INSERT_SPACE -> beginInsertSpace(content)
             else -> Unit
         }
-        // The flow caret owns its own long press (word selection), mid text-drag it is suppressed so
-        // a hold-then-drag still sizes a box, and a markup drag held still is just a slow drag; room
+        // The flow caret owns its own long press (word selection), movement cancels a pending paste, and a markup drag held still is just a slow drag; room
         // held still under the pen is just room opened slowly, and so is a capture adjusted slowly.
-        if (mode != PointerMode.FLOW_TEXT && mode != PointerMode.TEXT_DRAG && mode != PointerMode.PDF_TEXT &&
+        if (mode != PointerMode.FLOW_TEXT && mode != PointerMode.PDF_TEXT &&
             mode != PointerMode.POLYGON && mode != PointerMode.ROOM &&
             mode != PointerMode.SHOT_RESIZE && mode != PointerMode.SHOT_MOVE &&
             // The Text box tool already holds the box it pressed: a hold there is a slow drag, not a grab.
@@ -3889,7 +3888,7 @@ class InteractionController(
         }
         // Arm to grab an item, to unlock one, to select text, or (on empty space) to open the paste
         // menu when there is content to paste.
-        val showEmptyMenu = !readOnly && hit == null && pageIndex != null
+        val showEmptyMenu = !readOnly && hit == null && pageIndex != null && (isFinger || free)
         if (longPressCandidate == null && longPressLocked == null && longPressTextPage < 0 && !showEmptyMenu) return
         val r = Runnable { triggerLongPress() }
         longPressRunnable = r
@@ -3925,6 +3924,7 @@ class InteractionController(
         dropTapeDraft()
         dropConnectorDraft()
         bandRect = null
+        textDragRect = null
         lassoPoints.clear()
         val flow = flowText
         val box = candidate?.item as? TextItem

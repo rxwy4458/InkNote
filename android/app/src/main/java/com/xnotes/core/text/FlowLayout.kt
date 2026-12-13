@@ -996,7 +996,7 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
 
     private fun contentRectOf(box: PageBox, m: FlowMargins, dpi: Int): Rect {
         val l = PageSize.mmToPx(m.leftMm, dpi)
-        val t = PageSize.mmToPx(m.topMm, dpi)
+        val t = PageSize.mmToPx(maxOf(m.topMm, box.reservedTopMm), dpi)
         val r = PageSize.mmToPx(m.rightMm, dpi)
         val b = PageSize.mmToPx(m.bottomMm, dpi)
         var left = l

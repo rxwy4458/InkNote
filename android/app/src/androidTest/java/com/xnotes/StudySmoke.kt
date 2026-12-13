@@ -205,6 +205,9 @@ class StudySmoke : Instrumentation() {
                 val count = ed.state.document.pages.first().items.size
                 ed.pasteBodyAt(position)
                 val body = ed.state.document.flow.paragraphs
+                val layout = requireNotNull(ed.flowText.surface.frame).pages.first()
+                val mm = ed.state.document.dpi / 25.4
+                check(layout.contentRect.top >= 35.9 * mm && layout.contentRect.right <= 210.1 * mm)
                 check(body.any { it.headingLevel == 3 } && body.any { it.table != null })
                 check(body.any { it.list != com.xnotes.core.text.ListKind.NONE })
                 check(ed.state.document.pages.first().items.size == count)

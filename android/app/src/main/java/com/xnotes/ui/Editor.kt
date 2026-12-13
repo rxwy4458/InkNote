@@ -2698,6 +2698,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
+    // The page grows horizontally for ink. Body paragraphs retain their original measure.
+    private fun bodyBox(page: Page, dpi: Int): PageBox {
+        val sheet = page.scrollPaper
+        val width = if (sheet?.free == true)
+            minOf(page.sourceWidth, com.xnotes.core.model.PageSize.mmToPx(210.0, dpi))
+        else page.sourceWidth
+        return PageBox(width, page.sourceHeight, if (sheet?.stamp == true) 36.0 else 0.0)
+    }
+
     /** A cheap content fingerprint of the flow (structure + every paragraph revision). */
     private fun flowStamp(): Long {
         val flow = state.document.flow
@@ -2717,7 +2726,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val oldPages = publishedPageList
         val (addedW, addedH) = doc.blankPageSize(doc.pages.lastOrNull())
         val frame = flowLayout.layout(
-            doc.flow, doc.pages.map { PageBox(it.sourceWidth, it.sourceHeight) }, doc.dpi,
+            doc.flow, doc.pages.map { bodyBox(it, doc.dpi) }, doc.dpi,
             firstPage = flowStart(doc), addedPage = PageBox(addedW, addedH),
         )
         // What this frame actually shows, not what the caller meant it to: an edit
@@ -3006,7 +3015,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun flowExportHooks(doc: Document): com.xnotes.platform.PdfExporter.FlowExport {
         if (doc.flow.isEmpty) return com.xnotes.platform.PdfExporter.FlowExport.NONE
         val frame = themedFlowLayout(doc.flow)
-            .layout(doc.flow, doc.pages.map { PageBox(it.sourceWidth, it.sourceHeight) }, doc.dpi, firstPage = flowStart(doc))
+            .layout(doc.flow, doc.pages.map { bodyBox(it, doc.dpi) }, doc.dpi, firstPage = flowStart(doc))
         val index = HashMap<Page, Int>(doc.pages.size * 2)
         doc.pages.forEachIndexed { i, p -> index[p] = i }
         return com.xnotes.platform.PdfExporter.FlowExport(doc.flow, frame) { index[it] }
@@ -3552,6 +3561,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun setScrollPaper(page: Page, paper: ScrollPaper?) {
         if (readOnly || page.pdfPage != null || page.cover || page !in state.document.pages) return
         page.scrollPaper = paper
+        republishFlow(invalidate = true)
         state.invalidateBackground(page)
         state.document.dirty = true
         refreshContent()
@@ -4798,7 +4808,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         PageLayers.paint(itemsSnapshot(page), {
             if (!doc.flow.isEmpty) {
                 val frame = themedFlowLayout(doc.flow)
-                    .layout(doc.flow, doc.pages.map { PageBox(it.sourceWidth, it.sourceHeight) }, doc.dpi, throughPage = index, firstPage = flowStart(doc))
+                    .layout(doc.flow, doc.pages.map { bodyBox(it, doc.dpi) }, doc.dpi, throughPage = index, firstPage = flowStart(doc))
                 FlowPainter.paintPage(r, frame, index, Rect(0.0, 0.0, page.width, page.height))
             }
         }) { it.paint(r) }
@@ -5613,7 +5623,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             com.xnotes.core.text.MarkdownParser.parse(markdown, newTableDefaults.style, toolbarInk()),
         )
         val layout = themedFlowLayout(doc.flow)
-        fun frame() = layout.layout(doc.flow, doc.pages.map { PageBox(it.sourceWidth, it.sourceHeight) }, doc.dpi, firstPage = flowStart(doc))
+        fun frame() = layout.layout(doc.flow, doc.pages.map { bodyBox(it, doc.dpi) }, doc.dpi, firstPage = flowStart(doc))
         frame().pages.firstOrNull()?.contentRect?.w?.let { width ->
             for (b in CellIndex(doc.flow.paragraphs).tables) b.table.widths = layout.fitColumns(doc.flow, b.table, width)
         }
@@ -9328,7 +9338,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_C && pdfText.selection != null -> copyPdfText()
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_C -> controller.copySelection()
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_X -> controller.cutSelection()
-            ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_V -> controller.pasteAtViewCentre()
+            ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_V -> if (clipboardHasText() && !hasClipboardItems) pasteDocumentText() else controller.pasteAtViewCentre()
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_D -> controller.duplicateSelection()
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_G -> if (shift) ungroupSelection() else groupSelection()
             ctrl && e.keyCode == android.view.KeyEvent.KEYCODE_A -> selectAll()
