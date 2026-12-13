@@ -2,7 +2,7 @@ const nibs={pen:'钢笔',dash:'虚线笔',calligraphy:'书法笔',speed:'速度�
 const shapes={rect:'矩形',oval:'椭圆',triangle:'三角形',line:'直线',arrow:'箭头',diamond:'菱形'};
 const extra={freeSelect:'自由套索',shot:'区域截图',tape:'遮挡胶带',room:'插入空间',image:'插入图片',markup:'PDF 标记',box:'文本框'};
 const defaults={nib:'pen',pressure:true,sensitivity:.65,speed:1,angle:42,dash:9,gap:6,opacity:1,stabilizer:.12,
- fixed:false,shape:'rect',fill:false,high:.38,square:false,straight:false,taper:.05,mark:'highlight',erase:'ink',font:'normal'};
+ fixed:false,shape:'rect',fill:false,high:.38,square:false,straight:false,taper:.05,mark:'highlight',erase:'ink',body:false,marginMm:13};
 export const config=()=>({...defaults});
 export function readConfig(input){
  const c=config();if(!input)return c;
@@ -58,7 +58,7 @@ export function toolbox(anchor,s,select,refresh,picture,hasPdf){
  const buttons=(options,key,active)=>Object.entries(options).map(([v,title])=>'<button type="button" data-'+key+'="'+v+'" aria-pressed="'+(v===active)+'">'+title+'</button>').join('');
  const field=(name,title,min,max,step)=>'<label>'+title+'<input data-set="'+name+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+c[name]+'"><output>'+c[name]+'</output></label>';
  const toggle=(name,label)=>'<label><input type="checkbox" data-set="'+name+'" '+(c[name]?'checked':'')+'>'+label+'</label>';
- const sections={pen:'书写',marker:'荧光笔',eraser:'橡皮擦',rect:'形状',other:'更多'};
+ const sections={pen:'书写',marker:'荧光笔',eraser:'橡皮擦',rect:'形状',text:'文字',other:'更多'};
  let tab=Object.hasOwn(sections,s.tool)?s.tool:'other';
  function render(){
   const cfg={
@@ -72,7 +72,9 @@ export function toolbox(anchor,s,select,refresh,picture,hasPdf){
     marker:field('high','不透明度',.1,.95,.05)+toggle('straight','直线标记')+toggle('square','平头笔尖'),
     eraser:buttons({stroke:'整笔擦除',partial:'局部擦除'},'eraser',s.eraserMode)+'<h4>擦除范围</h4>'+buttons({ink:'笔迹和图形',marker:'只擦荧光笔',all:'全部对象'},'erase',c.erase),
     rect:buttons(shapes,'shape',c.shape)+toggle('fill','填充封闭图形'),
-    other:buttons(extra,'extra',s.tool=== 'text'?'box':s.tool)+'<h4>PDF 文字标记</h4>'+buttons({highlight:'高亮',underline:'下划线',strike:'删除线'},'mark',c.mark)
+    text:buttons({flow:'整页正文',box:'自由文本框'},'layout',c.body?'flow':'box')+
+      (c.body?field('marginMm','页边距 (mm)',5,40,1)+'<p>在普通纸张上点击空白处输入正文。完成编辑后，超出页面时自动续页。</p>':'<p>点击任意位置输入。拖动上边缘移动文本框，拖动右边缘调整宽度。</p>'),
+    other:buttons(extra,'extra',s.tool=== 'text'&&!c.body?'box':s.tool)+'<h4>PDF 文字标记</h4>'+buttons({highlight:'高亮',underline:'下划线',strike:'删除线'},'mark',c.mark)
    };
   el.innerHTML='<nav>'+buttons(sections,'tab',tab)+'</nav><section>'+cfg[tab]+'</section>';
   if(!hasPdf)el.querySelectorAll('[data-mark],[data-extra=markup]').forEach(b=>{b.disabled=true;b.title='请在 PDF 原文页使用';});
@@ -93,7 +95,8 @@ export function toolbox(anchor,s,select,refresh,picture,hasPdf){
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
   if(d.tab){tab=d.tab;if(tab!=='other')select(tab);render();return;}
-  if(d.extra){el.hidePopover();if(d.extra==='image')picture();else select(d.extra==='box'?'text':d.extra);return;}
+  if(d.layout){c.body=d.layout==='flow';select('text');render();return;}
+  if(d.extra){if(d.extra==='box')c.body=false;el.hidePopover();if(d.extra==='image')picture();else select(d.extra==='box'?'text':d.extra);return;}
   if(d.eraser)s.eraserMode=d.eraser;
   for(const k of ['nib','shape','erase','mark'])if(d[k])c[k]=d[k];
   select(d.mark?'markup':tab);render();

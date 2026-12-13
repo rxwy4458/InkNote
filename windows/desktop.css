@@ -139,3 +139,6 @@ body .gx-ruler[hidden],.editor [data-action=add-page][hidden],.editor [data-acti
 .gx-pull{pointer-events:none;position:absolute;bottom:70px;left:50%;transform:translateX(-50%);z-index:9;font-size:13px;background:var(--gx-bg);color:var(--gx-sub);padding:8px 16px;border-radius:20px;box-shadow:0 3px 12px #0002}
 .gx-pull.ready{background:var(--gx-blue);color:var(--gx-bg)}
 .gx-append{color:var(--gx-blue)}
+
+.rich-box.gx-body .rich-resize,.rich-box.gx-body .rich-grip{display:none!important}
+.gx-tools p{font-size:13px;line-height:1.6;color:var(--gx-sub)}
