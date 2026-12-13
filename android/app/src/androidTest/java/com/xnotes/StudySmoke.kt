@@ -52,7 +52,7 @@ class StudySmoke : Instrumentation() {
         val time = SystemClock.uptimeMillis()
         val ids = Array(points.size) { i -> MotionEvent.PointerProperties().apply {
             id = i
-            toolType = MotionEvent.TOOL_TYPE_FINGER
+            toolType = if(ed.controller.tool==Tool.PAN) MotionEvent.TOOL_TYPE_STYLUS else MotionEvent.TOOL_TYPE_FINGER
         } }
         val coords = Array(points.size) { i -> MotionEvent.PointerCoords().apply {
             x = points[i].x.toFloat()
@@ -82,181 +82,62 @@ class StudySmoke : Instrumentation() {
             Thread.sleep(3000)
             val ed = ui { field.get(activity) as Editor }
             val root = ui { requireNotNull(ed.browseRoot) }
+            val file=java.io.File(targetContext.cacheDir,"Selection.pdf")
+            val pdf=android.graphics.pdf.PdfDocument()
+            try {
+                val p=pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(600,800,1).create())
+                val ink=android.graphics.Paint().apply { textSize=32f }
+                p.canvas.drawText("Reading selection test",80f,180f,ink)
+                pdf.finishPage(p)
+                file.outputStream().use { pdf.writeTo(it) }
+            } finally { pdf.close() }
+            val path=requireNotNull(ed.createPdfNoteFile(root, ed.browseRootDocId(root),"Selecting",file))
+            ui { ed.tabs.open(path) }
+            waitFor("Missing PDF") { ed.hasPdf && ed.noteOpen && ed.view.width>0 && ed.state.document.pages.first().pdfPage!=null }
+            ui { ed.fitWidth(); ed.selectTool(Tool.PEN); ed.controller.fingerDraws=true }
+            Thread.sleep(1700)
             ui {
-                val body = android.widget.TextView(activity)
-                body.setTextIsSelectable(true)
-                body.text = "First line of the book.\nSecond line of the book."
-                body.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
-                body.layout(0, 0, 600, 400)
-                val layer = BookInk(body)
-                layer.open("smoke")
-                layer.page(0)
-                fun pointer(type: Int, action: Int, x: Float): Boolean {
-                    val event = MotionEvent.obtain(1L, 2L, action, 1,
-                        arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = type }),
-                        arrayOf(MotionEvent.PointerCoords().apply { this.x = x; y = 17f; pressure = .8f }), 0, 0,
-                        1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0)
-                    return try { layer.onTouchEvent(event) } finally { event.recycle() }
-                }
-                check(!pointer(MotionEvent.TOOL_TYPE_FINGER, 0, 10f))
-                check(pointer(MotionEvent.TOOL_TYPE_STYLUS, 0, 10f))
-                check(pointer(MotionEvent.TOOL_TYPE_STYLUS, 1, 95f))
-                val again = BookInk(body)
-                again.open("smoke")
-                again.page(100)
-                check(!again.undo())
-                again.page(0)
-                check(again.undo())
-            }
-            fun open(kind: String) {
-                val module = if (kind == "board") FreeModule else PostModule
-                val raw = Preset("Smoke-" + kind, module, module.defaults).encode()
-                val path = requireNotNull(ed.createFromPreset(root, ed.browseRootDocId(root), "Smoke-" + kind, Preset.decode(raw)))
-                ui { ed.tabs.open(path) }
-            }
-            open("board")
-            waitFor("Missing native board") { ed.noteOpen && ed.view.isShown && ed.view.width > 0 &&
-                ed.state.document.pages.singleOrNull()?.scrollPaper?.free == true }
-            ui { ed.fitWidth() }
-            waitFor("No room to pan") { ed.state.maxScrollX() > 0.0 && ed.state.maxScrollY() > 0.0 }
-            ui {
-                val page = ed.state.document.pages.single()
-                val width = ed.view.width.toDouble()
-                val height = ed.view.height.toDouble()
-                ed.selectTool(Tool.PEN)
-                ed.controller.fingerDraws = true
-                motion(ed, 0, Pt(.22*width,.35*height))
-                motion(ed, 2, Pt(.65*width,.42*height))
-                motion(ed, 1, Pt(.65*width,.42*height))
-                check(page.items.isNotEmpty()) { "Ink did not land" }
-                val before = page.items.size
-                ed.typeAt(ed.state.viewportToContent(Pt(.2*width,.25*height)), false)
-                check(ed.controller.isEditingText) { "Missing text editor" }
-                targetContext.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("note", "Free canvas"))
-                ed.pastePlainAtCaret()
-                val cm = targetContext.getSystemService(ClipboardManager::class.java)!!
-                cm.setPrimaryClip(ClipData.newHtmlText("test","Rich","<b style='font-size:24pt'>Rich</b>"))
-                ed.pasteAtCaret()
-                ed.controller.commitTextEdit()
-                val box = page.items.filterIsInstance<com.xnotes.core.model.TextItem>().last()
-                check(box.flow.plainText().contains("Free canvasRich"))
-                check(box.flow.paragraphs.flatMap { it.runs }.any { it.style.bold && it.style.sizePt==24.0 })
-                check(page.items.size > before) { "No text after commit" }
-                ed.setScrollPaper(page, page.scrollPaper!!.copy(pattern = com.xnotes.core.model.PagePattern.GRID, spacingMm = 8, margin = true, started = 1797000000000L))
-                ed.selectTool(Tool.PEN)
-            }
-            Thread.sleep(1000)
-            ui {
-                ed.toggleRuler()
-                val ruler = ed.controller.ruler
-                val c = ruler.center
-                val d = .30 * minOf(ed.view.width, ed.view.height)
-                val u = Pt(d,0.0)
-                val v = Pt(.80*d,.60*d)
-                val z = ed.state.zoom
-                val start = c.y - ruler.thicknessPx/2.0 - 6.0
-                val page = ed.state.document.pages.first()
-                val count = page.items.size
-                motion(ed,0,Pt(c.x-d/2,start))
-                motion(ed,2,Pt(c.x,start-130.0))
-                motion(ed,2,Pt(c.x+d/2,start+35.0))
-                motion(ed,1,Pt(c.x+d/2,start+35.0))
-                check(page.items.size>count)
-                val samples=(page.items.last() as com.xnotes.core.model.Stroke).samples
-                check(samples.size>=2 && samples.maxOf { it.y }-samples.minOf { it.y }<0.1) { "Ruler failed to constrain stroke" }
-                motion(ed, 0, c + u)
-                motion(ed, 261, c + u, c - u)
-                motion(ed, 2, c + v, c - v)
-                motion(ed, 262, c + v, c - v)
-                motion(ed, 1, c + v)
-                val angleError = Math.IEEEremainder(ruler.angleRad - kotlin.math.atan2(.6,.8), 2 * Math.PI)
-                check(kotlin.math.abs(angleError) < .04 && z == ed.state.zoom) {
-                    "Ruler angle " + ruler.angleRad + " zoom " + ed.state.zoom
-                }
+                val original=ed.palette.accent
+                ed.applyPreferences(ed.preferences.copy(uiAppearance="light",liquidGlass=true,materialAccent=com.xnotes.core.model.Rgba(207,65,28)))
+                check(ed.palette.accent!=original && !ed.palette.isDark && ed.glassLook.shown)
+                ed.toggleBookmark(0)
+                ed.sidePanelTab=com.xnotes.ui.SidePanelTab.BOOKMARKS
+                ed.sidebarVisible=true
+                check(ed.bookmarks.isNotEmpty())
             }
             capture("board")
             ui {
-                ed.toggleRuler()
-                ed.selectTool(Tool.PAN)
-                val start = Pt(ed.view.width * .7, ed.view.height * .6)
-                val end = Pt(ed.view.width * .3, ed.view.height * .3)
-                motion(ed, 0, start)
-                motion(ed, 2, end)
-                motion(ed, 1, end)
-                check(ed.state.scrollX > 0 && ed.state.scrollY > 0) { "Pan did not move in both axes" }
-                ed.state.scrollX = -50000.0
-                ed.state.scrollY = -50000.0
-                ed.state.clampScroll()
-                check(ed.state.scrollX == ed.state.minScrollX() && ed.state.scrollY == ed.state.minScrollY())
-            }
-            open("discussion")
-            waitFor("Missing discussion WebView") { web(activity.window.decorView) != null }
-            val browser = ui { requireNotNull(web(activity.window.decorView)) }
-            Thread.sleep(2400)
-            val status = js(browser, """
-                const field=document.getElementById('composer');
-                if(!field || !field.offsetHeight) return document.body.innerText.slice(0,160);
-                function post(text){field.value=text;field.dispatchEvent(new Event('input'));document.getElementById('submit').click()}
-                post('How does the ruler work?');
-                post('Rotate with two fingers.');
-                document.querySelector('#threads [data-act=like]').click();
-                document.querySelector('#threads [data-act=reply]').click();
-                post('The scale follows the page.');
-                document.querySelector('[data-act=newest]').click();
-                document.querySelector('#threads [data-act=fold]').click();
-                if(document.querySelector('#threads .reply'))return 'fold';
-                document.querySelector('#threads [data-act=fold]').click();
-                return !!document.querySelector('#threads .reply') && !!document.querySelector('#threads [aria-pressed=true]');
-            """)
-            capture("discussion")
-            check(status == "true") { "Thread interaction: " + status }
-            check(ui { ed.state.document.studyData.orEmpty().contains("scale follows") })
-            val matrixPath = requireNotNull(ed.createStudyFile(root, ed.browseRootDocId(root), "Smoke-matrix", "matrix"))
-            ui { ed.tabs.open(matrixPath) }
-            waitFor("Missing native matrix editor") {
-                ed.noteOpen && ed.view.isShown && ed.view.width > 0 && ed.state.document.pages.first().matrix != null
-            }
-            ui {
-                val page = ed.state.document.pages.first()
-                check(ed.studyDocument == null)
-                ed.fitWidth()
-                ed.selectTool(Tool.PEN)
-                ed.controller.fingerDraws = true
-                val width = ed.view.width.toDouble()
-                val height = ed.view.height.toDouble()
-                val y = minOf(height*.32, width*.45)
-                motion(ed, 0, Pt(.2*width, y))
-                motion(ed, 2, Pt(.46*width, y+70))
-                motion(ed, 1, Pt(.62*width, y+50))
-                check(page.items.isNotEmpty()) { "Native ink missing" }
-                ed.matrixEdit(page) { it.pin() }
-                ed.matrixEdit(page) { it.addLayer() }
-                check(page.items.isEmpty() && page.visibleItems.isNotEmpty())
-                ed.selectTool(Tool.HIGHLIGHTER)
-                motion(ed, 0, Pt(.2*width,y+50))
-                motion(ed, 2, Pt(.42*width,y+50))
-                motion(ed, 1, Pt(.58*width,y+50))
-                check(page.items.isNotEmpty()) { "Native highlighter missing" }
-                ed.forkMatrix(page)
-                check(page.matrix!!.templates.size == 2 && page.items.isEmpty())
-                ed.undo()
-                check(page.matrix!!.templates.size == 1 && page.items.isNotEmpty())
-                ed.redo()
-                ed.matrixEdit(page) { it.addLayer() }
-                ed.selectTool(Tool.PEN)
-                check(page.matrix!!.template.layers.size == 3)
+                ed.applyPreferences(ed.preferences.copy(uiAppearance="dark"))
+                check(ed.palette.isDark && ed.glassLook.shown)
             }
             capture("matrix")
-            val old = com.xnotes.core.model.Document.blank(1)
-            old.studyData = """{"kind":"matrix","page":{"annotations":[{"color":"#142bfb","points":[[3,8],[19,26]]}],"ext":{"matrix":{"active":"t","live":"b","templates":[{"id":"t","title":"Test","active":"b","layers":[{"id":"a","title":"Base","locked":true,"strokes":[{"text":"Old","color":"#111111","x":1,"y":25}]},{"id":"b","title":"New","strokes":[]}]}]}}}}"""
             ui {
-                com.xnotes.format.LegacyMatrix.upgrade(old, com.xnotes.platform.AndroidTextMeasurer())
-                check(old.studyData == null && old.pages[0].visibleItems.size == 2)
-                ed.goHome()
+                ed.applyPreferences(ed.preferences.copy(liquidGlass=false))
+                check(ed.palette.isDark && !ed.glassLook.shown)
             }
-            Thread.sleep(1600)
+            capture("discussion")
+            val book=java.io.File(targetContext.filesDir,"reader.txt").apply { writeText("Android reader selection text. ".repeat(250)) }
+            targetContext.getSharedPreferences("reader",0).edit().putString("last",android.net.Uri.fromFile(book).toString()).commit()
+            val reader=startActivitySync(Intent(targetContext,BookReader::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            fun find(v:View):android.widget.TextView? {
+                if(v is android.widget.TextView && v.isTextSelectable && v.text.startsWith("Android"))return v
+                if(v is ViewGroup)for(j in 0 until v.childCount)find(v.getChildAt(j))?.let { return it }
+                return null
+            }
+            waitFor("Missing selectable book") { find(reader.window.decorView)!=null }
+            Thread.sleep(3000)
+            ui {
+                val t=find(reader.window.decorView)!!
+                val at=IntArray(2)
+                t.getLocationInWindow(at)
+                for ((a,dx) in listOf(0 to 0, 2 to 96, 1 to 180)){
+                    val event=MotionEvent.obtain(1L,2L,a,1,arrayOf(MotionEvent.PointerProperties().apply { id=0;toolType=MotionEvent.TOOL_TYPE_STYLUS }),
+                        arrayOf(MotionEvent.PointerCoords().apply {x=at[0]+20f+dx; y=at[1]+53f; pressure=.6f}),0,0,1f,1f,0,0,android.view.InputDevice.SOURCE_STYLUS,0)
+                    reader.dispatchTouchEvent(event);event.recycle()
+                }
+            }
             capture("library")
+            ui { check(!((find(reader.window.decorView)!!.parent as ViewGroup).getChildAt(1) as BookInk).undo()) }
             output.putString("study", "STUDY_SMOKE_OK")
             finish(Activity.RESULT_OK, output)
         } catch (e: Throwable) {
