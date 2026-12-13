@@ -24,9 +24,12 @@ with sync_playwright() as pw:
    print(module)
    act('templates')
    source=Path('docs/templates',module+'.gnxt');data=json.loads(source.read_text(encoding='utf-8'))
-   p.locator('#gnxt-file').set_input_files(str(source))
+   p.wait_for_selector('#modal[open] #gnxt [data-gnxt=import]')
+   with p.expect_file_chooser() as select:
+    gt('import')
+   select.value.set_files(str(source))
    p.wait_for_function("name=>document.querySelector('[name=presetName]')?.value===name",arg=data['name'])
-   shot(module)
+   p.wait_for_timeout(320);shot(module)
    with p.expect_download() as d:gt('export')
    assert json.loads(d.value.path().read_text(encoding='utf-8'))==data
    click('#gnxt button[type=submit]');p.wait_for_timeout(350);shot(module+'doc')
@@ -41,7 +44,13 @@ with sync_playwright() as pw:
      assert p.locator('#workspace').evaluate('(e)=>e.scrollTop>500 && e.scrollLeft>500')
     act('editor-menu');click('[data-page-menu=setup]');gt('pattern-grid')
     click('#gnxt button[type=submit]');p.wait_for_timeout(350);shot(module+'style')
-    act('home');p.wait_for_timeout(200)
+    act('home');p.wait_for_selector('[data-action=templates]')
+    p.reload();p.wait_for_selector('[data-action=templates]')
+    p.get_by_text(data['name'],exact=True).first.click()
+    p.wait_for_selector('#workspace')
+    act('editor-menu');click('[data-page-menu=setup]')
+    p.wait_for_selector('#modal[open] [data-gnxt=pattern-grid][aria-pressed=true]')
+    p.keyboard.press('Escape');act('home');p.wait_for_selector('[data-action=templates]')
   assert not errors,errors
   print('UI PASS')
  finally:

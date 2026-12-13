@@ -28,7 +28,7 @@ const params=new URLSearchParams(location.search),EMBED=params.get('pane')==='sp
 const host=()=>EMBED?window.parent.__inknoteHost:null;
 // Android app (Capacitor): touch gestures, the back button, saving exports to the phone. Never true on the desktop.
 const NATIVE=Native.NATIVE&&!EMBED;
-const S={accent:{primary:'#65558f',tertiary:'#7e5260'},theme:null,toolbarDock:'bottom',scrollMode:'continuous',eraserMode:'stroke',eraserSize:18,clipboard:null,editingText:null,split:null,splitRatio:.5,docs:[],folders:['学习','工作','个人'],view:'all',query:'',sort:'updated',list:false,active:null,tabs:[],page:0,tool:'pen',color:COLORS[0],marker:MARKERS[0],width:2.3,markerWidth:16,textSize:17,penOnly:false,zoom:1,sidebar:true,selection:new Set(),pdf:null,renderEpoch:0,find:[],findIndex:0,findQuery:'',findOpen:false,commentsOpen:false,commentDraft:null,activeThread:null,collapsedThreads:new Set()};
+const S={accent:{primary:'#65558f',tertiary:'#7e5260'},theme:null,toolbarDock:'top',scrollMode:'continuous',eraserMode:'stroke',eraserSize:18,clipboard:null,editingText:null,split:null,splitRatio:.5,docs:[],folders:['学习','工作','个人'],view:'all',query:'',sort:'updated',list:false,active:null,tabs:[],page:0,tool:'pen',color:COLORS[0],marker:MARKERS[0],width:2.3,markerWidth:16,textSize:17,penOnly:false,zoom:1,sidebar:true,selection:new Set(),pdf:null,renderEpoch:0,find:[],findIndex:0,findQuery:'',findOpen:false,commentsOpen:false,commentDraft:null,activeThread:null,collapsedThreads:new Set()};
 const history=new Map(),pending=new Map();let saveTimer,saveChain=Promise.resolve(),saving=0,saveError=false,gesture=null,textarea=null,importing=false,closing=false,thumbObserver,navigation=0,viewportObserver,viewportFrame;
 const doc=()=>S.docs.find(d=>d.id===S.active);
 const page=()=>doc()?.pages[S.page];
@@ -115,7 +115,7 @@ function renderLibrary(){
 <main class="library">
  <header class="library-top drag">${NATIVE?`<button class="icon-btn phone-only" data-action="nav-open" title="菜单" aria-label="打开菜单">${icon('menu')}</button>`:''}<button class="gnxt-launch" data-action="templates">模板库</button><label class="search-bar">${icon('search')}<input id="library-search" type="search" placeholder="搜索笔记标题和内容" aria-label="搜索笔记标题和内容" value="${E(S.query)}" autocomplete="off"><kbd>Ctrl K</kbd></label><span class="spacer"></span><button class="icon-btn" data-action="theme" title="配色与外观" aria-label="配色与外观">${icon('palette')}</button><button class="icon-btn" data-action="import" title="导入 PDF、电子书或 .inknote 备份" aria-label="导入">${icon('upload')}</button><button class="icon-btn" data-action="help" title="快捷键与帮助" aria-label="帮助">${icon('help')}</button><button class="icon-btn" data-action="settings" title="设置" aria-label="设置">${icon('gear')}</button></header>
  <div class="library-scroll"><div class="library-content">
-  <div class="page-heading">${home?`<p class="heading-kicker">${E(date)}</p><h1 class="display">${greeting()}</h1>`:`<h1 class="headline">${E(S.query?'搜索结果':title)}</h1>`}</div>
+  <div class="page-heading">${home?`<p class="heading-kicker">${E(date)}</p><h1 class="display">我的文档</h1>`:`<h1 class="headline">${E(S.query?'搜索结果':title)}</h1>`}</div>
   ${home?createTiles():''}
   <div class="section-row"><h2 class="section-title">${S.query?`“${E(S.query)}”`:home?'最近的笔记':''}</h2><span class="result-count">${filtered.length} 项</span><span class="spacer"></span>
    <label class="sort-select">${icon('down')}<select id="sort-select" aria-label="排序方式"><option value="updated" ${S.sort==='updated'?'selected':''}>${S.view==='recent'?'最近打开':'最近编辑'}</option><option value="created" ${S.sort==='created'?'selected':''}>创建时间</option><option value="title" ${S.sort==='title'?'selected':''}>名称</option></select></label>
@@ -1927,7 +1927,7 @@ async function loadToolSettings(){const sm=await store.setting('scrollMode');if(
 // The right-hand split pane is this same page in an iframe, opened with ?pane=split&doc=ID.
 async function initEmbedded(){
  document.body.classList.add('embedded');try{if(window.parent.desktop)document.body.classList.add('caption-space');}catch{}
- try{S.docs=await store.all();S.folders=await store.setting('folders')||S.folders;S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||DEFAULT_THEME,false);
+ try{S.docs=await store.all();S.folders=await store.setting('folders')||S.folders;S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
   window.__inknoteEmbed={docId:EMBED_DOC,flush:async()=>{finishText();await flush();},theme:t=>useTheme(t,false),applyTools:st=>applyTools(st),globalTools:on=>document.body.classList.toggle('global-tools',!!on)};
   await loadPlugins();
   if(!S.docs.some(d=>d.id===EMBED_DOC))throw new Error('这本笔记已不存在。');
@@ -1941,7 +1941,7 @@ async function init(){
  if(EMBED)return initEmbedded();
  window.__inknoteHost={toolsChanged:st=>applyTools(st),toolState:()=>toolState(),hasToolbar:()=>!!document.querySelector('.toolbar.global'),download:(bytes,name,mime)=>download(bytes,name,mime),closeSplit:()=>run(closeSplit),swapSplit:()=>run(swapSplit),docSaved:id=>{scheduleSync('save',3000);return run(()=>reloadDoc(id));},toast:(m,e)=>toast(m,e)};
  view.innerHTML='<div class="boot"><img class="brand-logo boot-logo" src="icon.svg" alt="" aria-hidden="true"><p>正在打开墨页…</p></div>';
- try{S.docs=await store.all();S.folders=await store.setting('folders')||S.folders;S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||DEFAULT_THEME,false);
+ try{S.docs=await store.all();S.folders=await store.setting('folders')||S.folders;S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
   await loadPlugins();
   if(!await store.setting('initialized')){const guide=makeGuide(),learning={id:uid(),title:'每周学习计划',kind:'notebook',color:'sand',folder:'学习',createdAt:Date.now(),updatedAt:Date.now()-300000,lastPage:0,pages:[makeCanvasPage('ruled',false,'plain',{title:'每周学习计划'}),makeCanvasPage('ruled',false,'plain')]},ideas={id:uid(),title:'灵感与随记',kind:'notebook',color:'blue',folder:'个人',createdAt:Date.now(),updatedAt:Date.now()-3600000,lastPage:0,pages:[makeCanvasPage('dot',false,'plain',{title:'灵感与随记'})]};
     learning.pages[0].annotations=[{id:uid(),type:'text',x:52,y:106,size:14,w:400,h:140,color:'#5f5a68',text:'这一周，给自己一点专注的时间。\n\n周一 / 阅读并整理一份课件\n\n周三 / 写下三个值得追问的问题\n\n周五 / 回顾本周的收获与想法'}];
