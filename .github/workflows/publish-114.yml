@@ -1,0 +1,58 @@
+name: Publish verified InkNote 1.1.4
+on:
+  push:
+    branches: [release/publish-1.1.4]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 25
+      - name: Check both source revisions and retrieve tested packages
+        run: |
+          set -eu
+          test "$(gh run view 49141279002 --json headSha,conclusion --jq '.headSha+":"+.conclusion')" = e58f7312615b906138af0843584a0eaa91bf798f:success
+          test "$(gh run view 49141569648 --json headSha,conclusion --jq '.headSha+":"+.conclusion')" = 5f6cea98e99d026a1fae345414828561762145a2:success
+          git diff --exit-code e58f7312615b906138af0843584a0eaa91bf798f 5f6cea98e99d026a1fae345414828561762145a2 -- android
+          git diff --exit-code 5f6cea98e99d026a1fae345414828561762145a2 5f6cea98e99d026a1fae345414828561762145a2 -- windows desktop scripts app package.json
+          gh api "repos/$GH_REPO/actions/artifacts/16688713191/zip" > staging.zip
+          unzip -q staging.zip -d stage
+          gh run download 49141569648 -n InkNote-Windows-x64 -D dist
+          echo '9c7da7d356b5da37c8fae03983d635cf9a1369c4df83f8adee203b68ea2ef779  stage/app-arm64-v8a-release.apk' | sha256sum -c -
+          cp windows/icon.ico dist/InkNote.ico
+          cp windows/icon.png dist/InkNote.png
+          test -s dist/InkNote-Setup-1.1.4-x64.exe
+      - name: Apply detached public APK signature data and verify Android identity
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64,json
+          original=Path('stage/app-arm64-v8a-release.apk').read_bytes()
+          parts=json.loads(zlib.decompress(base64.b64decode(Path('public-delta.txt').read_bytes())))
+          result=b''.join(base64.b64decode(p) if isinstance(p,str) else original[p[0]:p[0]+p[1]] for p in parts)
+          Path('dist/InkNote-1.1.4-arm64-v8a.apk').write_bytes(result)
+          PY
+          echo 'f3bd252bdd7784fc217e1fa9a15a75df65e9db20bafb15987a024c6fedeb03a8  dist/InkNote-1.1.4-arm64-v8a.apk' | sha256sum -c -
+          java -jar stage/apksigner.jar verify --verbose --print-certs dist/*.apk | tee verify.txt
+          grep -F '778f381f4d55e1de70facaf2bbb570f44a2bb6dab24574a917ccc7ec625aeafd' verify.txt
+      - name: Publish and verify downloads
+        run: |
+          set -eu
+          cd dist
+          sha256sum *.apk *.exe *.ico *.png > SHA256SUMS.txt
+          gh release create v1.1.4 *.apk *.exe *.ico *.png SHA256SUMS.txt --title "InkNote 1.1.4 · 全局主题、阅读选字与文件批量操作" --target 5f6cea98e99d026a1fae345414828561762145a2 --notes-file ../notes.md --latest
+          gh release view v1.1.4 --json url,assets,isDraft --jq '{url,isDraft,files:[.assets[]|{name,size,digest}]}'
+          gh release download v1.1.4 -D verify
+          cd verify
+          sha256sum -c SHA256SUMS.txt
+
