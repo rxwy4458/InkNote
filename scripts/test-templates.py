@@ -20,18 +20,38 @@ with sync_playwright() as pw:
   p.goto('http://127.0.0.1:43877');p.wait_for_timeout(500)
  try:
   start();shot('home')
-  for module in ('infinite','free','a4','discussion'):
-   print(module)
-   act('templates')
+  modules=('infinite','free','a4','discussion')
+  files=[Path('docs/templates',module+'.gnxt') for module in modules]
+  act('settings');click('#gx-manage')
+  with p.expect_file_chooser() as choose:click('#gx-pick')
+  choose.value.set_files([str(f) for f in files])
+  p.wait_for_selector('.gx-checks label:nth-child(4)')
+  click('#gx-all');shot('selection');click('#gx-confirm')
+  p.get_by_text('已导入 4 个模板').wait_for()
+  click('[data-mode=out]')
+  for i in (4,5):
+   p.locator('.gx-checks input').nth(i).check()
+  with p.expect_download() as result:click('#gx-confirm')
+  pack=json.loads(result.value.path().read_text(encoding='utf-8'))
+  assert pack['templates']==[json.loads(f.read_text(encoding='utf-8')) for f in files[:2]]
+  p.locator('.gx-checks input').nth(5).uncheck()
+  with p.expect_download() as one:click('#gx-confirm')
+  assert json.loads(one.value.path().read_text(encoding='utf-8'))==pack['templates'][0]
+  click('[data-mode=in]')
+  with p.expect_file_chooser() as choose:click('#gx-pick')
+  choose.value.set_files({'name':'demo.gnxtpack','mimeType':'application/octet-stream','buffer':json.dumps(pack).encode()})
+  p.wait_for_selector('.gx-checks label:nth-child(2)')
+  assert p.locator('.gx-checks label').count()==2
+  p.keyboard.press('Escape')
+  for module in modules:
+   print(module,flush=True)
+   click('.gx-new');p.wait_for_selector('.gx-popover')
+   assert not p.locator('.gx-popover').get_by_text('导入与导出').count()
+   shot('menu');click('[data-create='+module+']')
    source=Path('docs/templates',module+'.gnxt');data=json.loads(source.read_text(encoding='utf-8'))
-   p.wait_for_selector('#modal[open] #gnxt [data-gnxt=import]')
-   with p.expect_file_chooser() as select:
-    gt('import')
-   select.value.set_files(str(source))
+   p.locator('.gt-list').get_by_text(data['name'],exact=True).click()
    p.wait_for_function("name=>document.querySelector('[name=presetName]')?.value===name",arg=data['name'])
    p.wait_for_timeout(320);shot(module)
-   with p.expect_download() as d:gt('export')
-   assert json.loads(d.value.path().read_text(encoding='utf-8'))==data
    click('#gnxt button[type=submit]');p.wait_for_timeout(350);shot(module+'doc')
    if module=='discussion':
     assert p.locator('#post-body').input_value()==data['settings']['starter']
@@ -44,13 +64,13 @@ with sync_playwright() as pw:
      assert p.locator('#workspace').evaluate('(e)=>e.scrollTop>500 && e.scrollLeft>500')
     act('editor-menu');click('[data-page-menu=setup]');gt('pattern-grid')
     click('#gnxt button[type=submit]');p.wait_for_timeout(350);shot(module+'style')
-    act('home');p.wait_for_selector('[data-action=templates]')
-    p.reload();p.wait_for_selector('[data-action=templates]')
-    p.get_by_text(data['name'],exact=True).first.click()
+    act('home');p.wait_for_selector('.gx-new')
+    p.reload();p.wait_for_selector('.gx-new')
+    p.get_by_role('button',name='打开 '+data['name'],exact=True).first.click()
     p.wait_for_selector('#workspace')
     act('editor-menu');click('[data-page-menu=setup]')
     p.wait_for_selector('#modal[open] [data-gnxt=pattern-grid][aria-pressed=true]')
-    p.keyboard.press('Escape');act('home');p.wait_for_selector('[data-action=templates]')
+    p.keyboard.press('Escape');act('home');p.wait_for_selector('.gx-new')
   assert not errors,errors
   print('UI PASS')
  finally:

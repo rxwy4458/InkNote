@@ -43,6 +43,10 @@ else{
   protocol.handle('inknote',async request=>{
    try{const u=new URL(request.url);if(u.hostname!=='app'||request.method!=='GET')return new Response('Forbidden',{status:403});
     const pathname=decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname);
+    if(['/index.html','/app.mjs','/template-center.mjs','/shelf.mjs','/transfer.mjs','/desktop.css'].includes(pathname)){
+      const file=path.join(__dirname,'../windows',pathname.slice(1));
+      return new Response(await fs.readFile(file),{headers:{'Content-Type':types[path.extname(file)],'X-Content-Type-Options':'nosniff'}});
+    }
     // User-installed plugins: same origin as the app, files only from <app data>/plugins/<id>/.
     const file=pathname.startsWith('/user-plugins/')?plugins.resolveUserFile(pathname):path.resolve(ROOT,'.'+pathname);
     if(!file||(!pathname.startsWith('/user-plugins/')&&!file.startsWith(ROOT+path.sep)))return new Response('Forbidden',{status:403});
@@ -52,7 +56,7 @@ else{
   session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   Menu.setApplicationMenu(null);
-  win=new BrowserWindow({width:1440,height:940,minWidth:820,minHeight:610,icon:path.join(ROOT,'icon.png'),title:'墨页 InkNote',backgroundColor:'#f2ecf5',frame:false,show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false}});
+  win=new BrowserWindow({width:1440,height:940,minWidth:820,minHeight:610,icon:path.join(ROOT,'icon.png'),title:'墨页 InkNote',backgroundColor:'#f5f7fb',frame:false,show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,spellcheck:false}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('inknote://app/'))e.preventDefault();});
   win.webContents.on('will-attach-webview',e=>e.preventDefault());
@@ -81,9 +85,9 @@ else{
   ipcMain.handle('inknote:save-begin',async(event,payload)=>{
    if(!trusted(event))return {error:'操作来源无效。'};
    if(!payload||typeof payload.name!=='string'||!Number.isSafeInteger(payload.size)||payload.size<0||payload.size>MAX_SAVE)return {error:'导出数据无效或文件过大。'};
-   const ext=path.extname(payload.name).toLowerCase();if(!['.pdf','.inknote','.gnxt'].includes(ext))return {error:'不支持此文件类型。'};
+   const ext=path.extname(payload.name).toLowerCase();if(!['.pdf','.inknote','.gnxt','.gnxtpack'].includes(ext))return {error:'不支持此文件类型。'};
    const name=path.basename(payload.name).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_');
-   const result=await dialog.showSaveDialog(win,{defaultPath:name,filters:[{name:ext==='.gnxt'?'InkNote 页面模板':ext==='.pdf'?'PDF 文档':'InkNote 可编辑备份',extensions:[ext.slice(1)]}]});
+   const result=await dialog.showSaveDialog(win,{defaultPath:name,filters:[{name:ext.startsWith('.gnxt')?'InkNote 页面模板':ext==='.pdf'?'PDF 文档':'InkNote 可编辑备份',extensions:[ext.slice(1)]}]});
    if(result.canceled||!result.filePath)return {saved:false};
    const temporary=path.join(path.dirname(result.filePath),'.inknote-'+randomUUID()+'.tmp');
    try{const handle=await fs.open(temporary,'wx');const token=randomUUID();saves.set(token,{handle,temporary,target:result.filePath,size:payload.size,written:0});return {token};}
@@ -103,9 +107,9 @@ else{
   ipcMain.handle('inknote:save-file',async(event,payload)=>{
    if(!trusted(event))return {error:'操作来源无效。'};
    if(!payload||typeof payload.name!=='string'||!ArrayBuffer.isView(payload.bytes)||payload.bytes.byteLength>400*1024*1024)return {error:'导出数据无效或文件过大。'};
-   const ext=path.extname(payload.name).toLowerCase();if(!['.pdf','.inknote','.gnxt'].includes(ext))return {error:'不支持此文件类型。'};
+   const ext=path.extname(payload.name).toLowerCase();if(!['.pdf','.inknote','.gnxt','.gnxtpack'].includes(ext))return {error:'不支持此文件类型。'};
    const name=path.basename(payload.name).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_');
-   const result=await dialog.showSaveDialog(win,{defaultPath:name,filters:[{name:ext==='.gnxt'?'InkNote 页面模板':ext==='.pdf'?'PDF 文档':'InkNote 可编辑备份',extensions:[ext.slice(1)]}]} );
+   const result=await dialog.showSaveDialog(win,{defaultPath:name,filters:[{name:ext.startsWith('.gnxt')?'InkNote 页面模板':ext==='.pdf'?'PDF 文档':'InkNote 可编辑备份',extensions:[ext.slice(1)]}]} );
    if(result.canceled)return {saved:false};let temporary;
    try{temporary=path.join(path.dirname(result.filePath),'.inknote-'+randomUUID()+'.tmp');await fs.writeFile(temporary,Buffer.from(payload.bytes.buffer,payload.bytes.byteOffset,payload.bytes.byteLength),{flag:'wx'});await fs.rename(temporary,result.filePath);return {saved:true};}
    catch(e){if(temporary)await fs.unlink(temporary).catch(()=>{});return {error:'导出失败：'+e.message};}

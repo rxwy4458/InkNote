@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['app/**','desktop/**','tests/**','package.json','.github/workflows/windows-build.yml']
+    paths: ['windows/**','scripts/test-templates.py','app/**','desktop/**','tests/**','package.json','.github/workflows/windows-build.yml']
 permissions:
   contents: read
 jobs:
