@@ -170,7 +170,7 @@ with sync_playwright() as pw:
   assert '模板管理' not in p.locator('#modal-content').inner_text()
   click('#settings-cloud');p.wait_for_selector('#cloud-auth')
   assert p.locator('#cloud-folder').input_value()=='InkNote'
-  shot('baidu-login')
+  p.wait_for_timeout(500);shot('baidu-login')
   print('Selectable PDF, reader type size and page turning passed',flush=True)
   modules=('infinite','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]
@@ -364,6 +364,54 @@ with sync_playwright() as pw:
   assert p.evaluate('M.visible(page).length')==2
   click('#merge');click('#undo')
   assert p.evaluate('M.visible(page).length')==2
+  assert not errors,errors
+  # Exercise the actual desktop dialogs, store and IPC boundary with an isolated account.
+  cloud=b.new_page(viewport={'width':1270,'height':840})
+  cloud.set_default_timeout(12000)
+  cloud.on('pageerror',lambda e:errors.append(str(e)))
+  cloud.add_init_script("""{
+    let account=null,files=new Map();
+    window.desktop={onBeforeClose(){},windowAction(){},baidu:async (op,p)=>{
+      if(op==='status')return account;
+      if(op==='device')return {code:'DEMO',interval:0.1};
+      if(op==='poll')return account={name:'模拟账户',account:'offline',root:'/apps/墨页InkNote/InkNote'};
+      if(op==='settings')return Object.assign(account,p);
+      if(op==='wifi')return false;
+      if(op==='list')return [...files.keys()].map(name=>({name,time:1700000000}));
+      if(op==='put'){files.set(p.name,p.bytes);return true}
+      if(op==='get')return files.get(p.name);
+      if(op==='logout')return account=null;
+      throw Error(op);
+    }};
+  }""")
+  cloud.goto('http://127.0.0.1:43877')
+  cloud.click('.gx-new')
+  cloud.click('[data-create=quick]')
+  cloud.wait_for_selector('#ink-canvas')
+  cloud.click('[data-action=home]')
+  cloud.click('[data-action=cloud]')
+  cloud.fill('#cloud-key','test')
+  cloud.fill('#cloud-secret','test')
+  cloud.click('#cloud-auth')
+  cloud.click('#cloud-sync')
+  status=cloud.locator('#cloud-status')
+  expect(status).to_contain_text('上传 1 · 下载 0')
+  cloud.click('#cloud-sync')
+  expect(status).to_contain_text('上传 0 · 下载 0')
+  cloud.wait_for_timeout(400)
+  cloud.screenshot(path='smoke/cloud-connected-test.png')
+  cloud.click('#cloud-history')
+  row=cloud.locator('#cloud-versions button').first
+  row.click()
+  expect(row).to_contain_text('恢复为新副本')
+  row.click()
+  expect(status).to_contain_text('已恢复副本')
+  cloud.click('#cloud-wifi')
+  cloud.click('#cloud-sync')
+  expect(status).to_contain_text('等待 Wi-Fi')
+  cloud.click('#cloud-logout')
+  cloud.wait_for_selector('#cloud-auth')
+  cloud.close()
   assert not errors,errors
   print('UI PASS')
  finally:
