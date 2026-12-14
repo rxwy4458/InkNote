@@ -67,10 +67,38 @@ class StudySmoke : Instrumentation() {
     }
 
     private fun capture(name: String) {
-        Thread.sleep(650)
-        val bitmap = uiAutomation.takeScreenshot() ?: return
-        targetContext.openFileOutput(name + ".png", 0).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
+        // The software GPU can take several seconds to compile the first lens.
+        // Do not accept the frame from the preceding preference value.
+        repeat(24) {
+            Thread.sleep(650)
+            val bitmap = uiAutomation.takeScreenshot() ?: return@repeat
+            try {
+                if (name == "gold" || name == "night" || name == "solid") {
+                    var warm = 0
+                    var dim = 0
+                    var total = 0
+                    for (y in 0 until bitmap.height / 6 step 6) for (x in 0 until bitmap.width step 6) {
+                        val p = bitmap.getPixel(x, y)
+                        val r = android.graphics.Color.red(p)
+                        val b = android.graphics.Color.blue(p)
+                        if (r > b + 15) warm++
+                        if (r < 96 && b < 96) dim++
+                        total++
+                    }
+                    val ready = when (name) {
+                        "gold" -> warm > total / 60 && dim < total / 3
+                        "night" -> dim > total / 2
+                        else -> warm > total / 9 && dim < total / 3
+                    }
+                    if (!ready) return@repeat
+                }
+                targetContext.openFileOutput(name + ".png", 0).use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                return
+            } finally { bitmap.recycle() }
+        }
+        error("No rendered frame for " + name)
     }
 
     private fun awaitEditorFocus(activity: Activity) {
@@ -249,7 +277,7 @@ class StudySmoke : Instrumentation() {
                 materialAccent = com.xnotes.core.model.Rgba(181, 137, 46))
             ui { ed.applyPreferences(gold); ed.selectTool(Tool.SELECT); ed.state.scrollY = ed.state.minScrollY(); ed.view.requestRender() }
             waitFor("Missing glass") { ed.glassLook.on }
-            Thread.sleep(1300)
+            Thread.sleep(3200)
             capture("gold")
             check(android.os.Build.VERSION.SDK_INT < 33 || com.xnotes.ui.glass.glassShaded) { "AGSL lens did not compile" }
             ui { ed.applyPreferences(gold.copy(uiAppearance = "dark")) }

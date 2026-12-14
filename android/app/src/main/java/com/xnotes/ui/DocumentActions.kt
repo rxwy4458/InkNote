@@ -69,7 +69,7 @@ internal fun DocumentActions(pane: Editor, wide: Boolean) {
     } else {
         var expandedMenu by remember(pane) { mutableStateOf(false) }
         Box {
-            DocumentAction(XnotesIcons.sidebar, stringResource(R.string.gn_document_actions), expandedMenu) { expandedMenu = true }
+            DocumentAction(XnotesIcons.sliders, stringResource(R.string.gn_document_actions), expandedMenu) { expandedMenu = true }
             DropdownMenu(expanded = expandedMenu, onDismissRequest = { expandedMenu = false }) {
                 if (!pane.hasPdf) MenuItem("选取文字", XnotesIcons.textSelect) { expandedMenu = false; pane.selectDocumentText() }
                 MenuItem(stringResource(R.string.side_panel), XnotesIcons.sidebar) { expandedMenu = false; pane.toggleSidebar() }
