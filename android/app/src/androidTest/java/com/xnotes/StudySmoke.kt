@@ -390,16 +390,40 @@ class StudySmoke : Instrumentation() {
                 check(session.history().size==versions.size)
                 session.restore(versions.first().first)
             }
+            awaitEditorFocus(activity)
             ui { ed.keyActions.preferences() }
             Thread.sleep(1300)
+            awaitEditorFocus(activity)
             capture("preferences")
             val label = "云同步 · 百度网盘"
-            fun node() = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)?.firstOrNull()
-            for (attempt in 1..30) { if (node()!=null) break; Thread.sleep(250) }
-            var item = node()
-            while (item!=null && !item.isClickable) item=item.parent
-            check(item?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true)
-            Thread.sleep(1100)
+            fun findText(root: android.view.accessibility.AccessibilityNodeInfo?, text: String): android.view.accessibility.AccessibilityNodeInfo? {
+                if (root == null) return null
+                if (root.text?.toString()?.contains(text)==true || root.contentDescription?.toString()?.contains(text)==true) return root
+                for (idx in 0 until root.childCount) findText(root.getChild(idx),text)?.let { return it }
+                return null
+            }
+            fun waitLabel(text: String): android.view.accessibility.AccessibilityNodeInfo {
+                repeat(60) {
+                    val root = uiAutomation.rootInActiveWindow
+                    if (root?.packageName?.toString()=="android" && findText(root,"Quickstep")!=null) {
+                        findText(root,"Wait")?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                    } else findText(root,text)?.let { return it }
+                    Thread.sleep(350)
+                }
+                error("Missing $text on Android screen")
+            }
+            val item = waitLabel(label)
+            val area = android.graphics.Rect()
+            item.getBoundsInScreen(area)
+            val start = SystemClock.uptimeMillis()
+            for (a in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                val touch = MotionEvent.obtain(start,SystemClock.uptimeMillis(),a,area.exactCenterX(),area.exactCenterY(),0)
+                touch.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+                uiAutomation.injectInputEvent(touch,true)
+                touch.recycle()
+                Thread.sleep(80)
+            }
+            waitLabel("AppKey")
             capture("cloud")
             output.putString("study", "STUDY_SMOKE_OK")
             finish(Activity.RESULT_OK, output)
