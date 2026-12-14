@@ -73,6 +73,27 @@ class StudySmoke : Instrumentation() {
         bitmap.recycle()
     }
 
+    private fun awaitEditorFocus(activity: Activity) {
+        repeat(60) {
+            if (ui { activity.hasWindowFocus() }) return
+            // On a cold AOSP image the launcher can stall while the editor is starting.
+            // Only acknowledge Quickstep's own system dialog. An app ANR must fail the test.
+            val root = uiAutomation.rootInActiveWindow
+            if (root?.packageName?.toString() == "android" &&
+                root.findAccessibilityNodeInfosByText("Quickstep").isNotEmpty()) {
+                val wait = root.findAccessibilityNodeInfosByViewId("android:id/aerr_wait").firstOrNull()
+                    ?: root.findAccessibilityNodeInfosByText("Wait").firstOrNull { it.text?.toString() == "Wait" }
+                if (wait?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true) {
+                    android.util.Log.i("StudySmoke", "Waiting for emulator launcher")
+                    targetContext.startActivity(Intent(targetContext, EditorActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                }
+            }
+            Thread.sleep(500)
+        }
+        error("Clipboard requires foreground window")
+    }
+
     override fun onStart() {
         val output = Bundle()
         try {
@@ -127,7 +148,7 @@ class StudySmoke : Instrumentation() {
             open("board")
             waitFor("Missing native board") { ed.noteOpen && ed.view.isShown && ed.view.width > 0 &&
                 ed.state.document.pages.singleOrNull()?.scrollPaper?.free == true }
-            waitFor("Clipboard requires foreground window") { activity.hasWindowFocus() }
+            awaitEditorFocus(activity)
             ui { ed.fitWidth() }
             waitFor("No room to pan") { ed.state.maxScrollX() > 0.0 && ed.state.maxScrollY() > 0.0 }
             ui {

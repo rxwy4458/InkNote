@@ -13,5 +13,8 @@ trap collect EXIT
 adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk
 testapk="$(find app/build/outputs/apk/androidTest -name '*.apk' | head -1)"
 adb install -r -t "$testapk"
+# Wait for first boot to finish before asking the app for clipboard focus.
+adb shell wm dismiss-keyguard
+timeout 50s adb shell am wait-for-broadcast-idle || echo 'Boot broadcasts still draining'
 adb shell am instrument -w com.goodnotesx.app.debug.test/com.xnotes.StudySmoke | tee smoke/test.txt
 grep -q STUDY_SMOKE_OK smoke/test.txt
