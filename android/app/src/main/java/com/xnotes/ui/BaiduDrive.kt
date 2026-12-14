@@ -56,11 +56,20 @@ internal class CloudVault(ctx: Context) {
     fun clear() = file.delete()
 }
 
-internal class BaiduDrive(val cfg: JSONObject, val vault: CloudVault) {
+internal interface CloudStore {
+    val cfg: JSONObject
+    val root: String
+    val times: Map<String,Long>
+    fun index(): Set<String>
+    fun get(name: String, limit: Long, file: File? = null): ByteArray
+    fun put(name: String, file: File)
+}
+
+internal class BaiduDrive(override val cfg: JSONObject, val vault: CloudVault) : CloudStore {
     private val oauth = "https://openapi.baidu.com/oauth/2.0/"
     private val api = "https://pan.baidu.com/rest/2.0/xpan/"
     private val access get() = cfg.getString("access_token")
-    val root get() = "/apps/"+cfg.getString("app")+"/"+cfg.getString("folder")
+    override val root get() = "/apps/"+cfg.getString("app")+"/"+cfg.getString("folder")
     private fun esc(value: String) = URLEncoder.encode(value,"UTF-8").replace("+","%20")
     private fun encode(fields: Map<String,String>) = fields.entries.joinToString("&") { it.key+"="+esc(it.value) }
     private fun transfer(address: String, body: ByteArray? = null, mime: String = "application/x-www-form-urlencoded",
@@ -131,8 +140,8 @@ internal class BaiduDrive(val cfg: JSONObject, val vault: CloudVault) {
         vault.save(cfg)
     }
     private val files = HashMap<String,String>()
-    val times = HashMap<String,Long>()
-    fun index(): Set<String> {
+    override val times = HashMap<String,Long>()
+    override fun index(): Set<String> {
         if (cfg.optLong("expires") < System.currentTimeMillis()+600000) check(token())
         fun list(): JSONObject = request("list",mapOf("dir" to root,"order" to "name","start" to files.size.toString(),"limit" to "1000"),allow=-9)
         var page = list()
@@ -156,13 +165,13 @@ internal class BaiduDrive(val cfg: JSONObject, val vault: CloudVault) {
         }
         return files.keys.toSet()
     }
-    fun get(name: String, limit: Long, file: File? = null): ByteArray {
+    override fun get(name: String, limit: Long, file: File?): ByteArray {
         val id = files.getValue(name)
         val row = request("filemetas",mapOf("fsids" to "[$id]","dlink" to "1"),kind="multimedia").getJSONArray("list").getJSONObject(0)
         val link = row.getString("dlink").replaceFirst("http://","https://")
         return transfer(link+(if ('?' in link) "&" else "?")+"access_token="+esc(access),limit=limit,file=file)
     }
-    fun put(name: String, file: File) {
+    override fun put(name: String, file: File) {
         if (files.containsKey(name)) return
         val path = "$root/$name"
         val block = 4*1024*1024

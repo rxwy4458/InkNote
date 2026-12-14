@@ -367,6 +367,40 @@ class StudySmoke : Instrumentation() {
             }
             Thread.sleep(1600)
             capture("library")
+            val fake = object : com.xnotes.ui.CloudStore {
+                override val cfg = org.json.JSONObject().put("account","offline-test")
+                override val root = "/apps/InkNote/test"
+                override val times = emptyMap<String,Long>()
+                val bytes = mutableMapOf<String,ByteArray>()
+                override fun index() = bytes.keys.toSet()
+                override fun get(name:String,limit:Long,file:java.io.File?):ByteArray {
+                    val b=bytes.getValue(name)
+                    check(b.size<=limit)
+                    file?.writeBytes(b)
+                    return b
+                }
+                override fun put(name:String,file:java.io.File) { bytes[name]=file.readBytes() }
+            }
+            val session = com.xnotes.ui.CloudNotes(targetContext,ed,fake)
+            kotlinx.coroutines.runBlocking {
+                session.sync()
+                val versions = session.history()
+                check(versions.isNotEmpty())
+                session.sync()
+                check(session.history().size==versions.size)
+                session.restore(versions.first().first)
+            }
+            ui { ed.keyActions.preferences() }
+            Thread.sleep(1300)
+            capture("preferences")
+            val label = "云同步 · 百度网盘"
+            fun node() = uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)?.firstOrNull()
+            for (attempt in 1..30) { if (node()!=null) break; Thread.sleep(250) }
+            var item = node()
+            while (item!=null && !item.isClickable) item=item.parent
+            check(item?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true)
+            Thread.sleep(1100)
+            capture("cloud")
             output.putString("study", "STUDY_SMOKE_OK")
             finish(Activity.RESULT_OK, output)
         } catch (e: Throwable) {

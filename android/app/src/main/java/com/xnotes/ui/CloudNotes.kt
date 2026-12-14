@@ -20,7 +20,7 @@ internal data class Revision(val id: String, val parent: String, val rev: String
     }
 }
 
-internal class CloudNotes(private val ctx: Context, private val editor: Editor, private val drive: BaiduDrive) {
+internal class CloudNotes(private val ctx: Context, private val editor: Editor, private val drive: CloudStore) {
     private val tree = requireNotNull(editor.browseRoot) { "请先选择笔记库" }
     private val root = editor.browseRootDocId(tree)
     private val resolver = ctx.contentResolver
@@ -102,6 +102,13 @@ internal class CloudNotes(private val ctx: Context, private val editor: Editor, 
         val ext = info.getString("ext")
         require(ext in listOf(".xnote",".xcanvas"))
         download(info)
+        val scratch = File(dir,"check").apply { mkdirs() }
+        try {
+            incoming.inputStream().use {
+                if (ext==".xcanvas") com.xnotes.format.CanvasCodec(com.xnotes.platform.AndroidImageCodec(),com.xnotes.platform.AndroidTextMeasurer()).read(it, scratch)
+                else require(com.xnotes.format.DocumentCodec(com.xnotes.platform.AndroidImageCodec(),com.xnotes.platform.AndroidTextMeasurer()).read(it,scratch,scratch).pages.isNotEmpty())
+            }
+        } finally { scratch.deleteRecursively() }
         check(editor.browseRoot==tree)
         val title = info.getString("title").replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""),"_").trim().take(90).ifBlank { "笔记" }
         var uri: String? = null
@@ -114,7 +121,7 @@ internal class CloudNotes(private val ctx: Context, private val editor: Editor, 
                 incoming.copyTo(tmp,overwrite=true)
                 if (dst.isFile && dst.sha()==index.getJSONObject(target).getString("hash")) {
                     withContext(Dispatchers.Main) {
-                        if (editor.tabs.tabFor(target)==null && editor.shownUri!=target && editor.browseRoot==tree) {
+                        if (editor.tabs.tabFor(target)==null && editor.shownUri!=target && editor.secondary?.shownUri!=target && editor.browseRoot==tree) {
                             Files.move(tmp.toPath(),dst.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
                             uri = target
                         }
@@ -150,7 +157,7 @@ internal class CloudNotes(private val ctx: Context, private val editor: Editor, 
     suspend fun sync(): String {
         val revisions = drive.index().mapNotNull { Revision.parse(it) }
         val parents = revisions.associate { it.rev to it.parent }
-        val ancestors = parents.values.toSet()
+        val ancestors = parents.values.toMutableSet()
         val docs = editor.filesUnder(tree,root,true).files.filter { it.name.substringAfterLast('.').lowercase() in listOf("xnote","xcanvas") }
         val live = docs.map { it.documentUri }.toSet()
         var up=0; var down=0; var skipped=0
@@ -162,6 +169,7 @@ internal class CloudNotes(private val ctx: Context, private val editor: Editor, 
                 val hash = local.sha()
                 if (hash==old?.optString("hash")) continue
                 snapshot(entry,old?.takeUnless { it.optBoolean("archived") },hash)
+                if (old!=null && !old.optBoolean("archived")) ancestors.add(old.getString("rev"))
                 up++
             } catch (e: ZipException) { skipped++ }
         }
