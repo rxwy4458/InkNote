@@ -52,11 +52,10 @@ export function library({state:s,items,matches,nav,inView,title,typeInfo,relativ
  }).join('');
  const crumb=path=>`<button data-action="view" data-value="${path?'folder:'+E(path):'all'}">${E(leaf(path)||'我的文档')}</button>`;
  const subfolders=s.query||(!current&&s.view!=='all')?[]:children.get(current)||[];
- return `<aside class="gx-nav"><div class="gx-logo drag"><img width="34" height="34" src="icon.svg" alt=""><b>InkNote <small style="font-size:11px;font-weight:500">1.2.1</small></b></div>
+ return `<aside class="gx-nav"><div class="gx-logo drag"><img width="34" height="34" src="icon.svg" alt=""><b>InkNote <small style="font-size:11px;font-weight:500">1.2.2</small></b></div>
  <nav>${nav.map(row).join('')}
  <h4>文件夹 ${btn('new-folder','plus',current?'新建子文件夹':'新建文件夹')}</h4>${tree('')}</nav>
  <footer><button data-action="cloud">${glyph('folder')}<span id="cloud-label">云同步</span></button>
- <button id="exchange-status" data-action="exchange">${glyph('folder')}<span class="exchange-text">笔记库文件夹</span></button>
  <button data-action="settings">${glyph('settings')}偏好设置</button></footer></aside>
  <main class="gx-main"><header class="gx-head drag">${btn('gx-sidebar','sidebar','切换侧栏')}<b>文档</b>
  <label>${glyph('search')}<input type="search" id="library-search" placeholder="搜索文档" aria-label="搜索文档" value="${E(s.query)}"></label>

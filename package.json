@@ -1,7 +1,7 @@
 {
   "name": "inknote",
   "productName": "InkNote",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "InkNote · 笔记本、无限画布、二维模板画布与讨论帖",
   "main": "desktop/main.cjs",
   "author": "InkNote",
@@ -32,6 +32,8 @@
     "asar": true,
     "files": [
       "app/**/*",
+      "!app/app.mjs",
+      "!app/index.html",
       "desktop/**/*",
       "!desktop/plugins.cjs",
       "!app/plugins/time-canvas/**/*",

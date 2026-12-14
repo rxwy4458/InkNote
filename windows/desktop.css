@@ -15,7 +15,6 @@ body #view{background:var(--gx-bg);color:var(--gx-ink)}
 .gx-nav button small{margin-left:auto;color:var(--gx-sub);font-size:12px}
 .gx-nav h4{display:flex;align-items:center;justify-content:space-between;margin:18px 0 5px;padding-left:12px;color:var(--gx-sub);font-size:13px}
 .gx-nav footer{border-top:1px solid var(--gx-line);padding:10px 12px 15px}
-.gx-nav footer .exchange-text{font-size:13px}
 .gx-nav button:hover,.gx-action:hover,.gx-options:hover,.gx-popover button:hover,.gx-checks label:hover{background:var(--hover)}
 .gx-nav button[aria-current=page]{background:var(--gx-soft);color:var(--gx-blue);font-weight:600}
 .gx-main{display:flex;flex-direction:column;min-width:0;flex:1}

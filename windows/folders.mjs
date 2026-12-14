@@ -42,7 +42,7 @@ export function relocate(paths,source,target){
  if(folders.some(p=>p.length>300&&within(p,target||source)))throw Error('移动后的路径过长');
  return {folders,map};
 }
-export function saveFolders(paths,docs,sync){
+export function saveFolders(paths,docs){
  return new Promise((resolve,reject)=>{
   const req=indexedDB.open('inknote-local',1);
   req.onerror=()=>reject(req.error);
@@ -52,7 +52,6 @@ export function saveFolders(paths,docs,sync){
    tx.onabort=()=>{db.close();reject(tx.error||Error('无法保存文件夹'));};
    try{
     tx.objectStore('settings').put(paths,'folders');
-    tx.objectStore('settings').put(sync,'exchangeState');
     for(const d of docs)tx.objectStore('documents').put(d);
    }catch(error){tx.abort();reject(error);}
   };

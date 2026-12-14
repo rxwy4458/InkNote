@@ -27,7 +27,7 @@ import {templateCenter} from './template-center.mjs';
 import {preset,instantiate,fromPage,applyStyle,restoreStyle,sortThreads} from './template-kit.mjs';
 import {extendPlane} from './infinite.mjs';
 import {cloudPanel} from './cloud-panel.mjs';
-export const APP_VERSION='1.2.1';
+export const APP_VERSION='1.2.2';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),view=$('#view'),modal=$('#modal'),modalForm=$('#modal-form');
@@ -83,24 +83,21 @@ async function handleBatch(action,ids,dirs){
  const count=selected.length;
  if(action==='delete'){
   dialog('删除所选内容？',`<p>将删除 ${count} 份文档${dirs.length?'，包括所选文件夹内的所有内容和子文件夹':''}。此操作无法撤销。</p>${actions('删除',true)}`,{submit:async()=>{
-   if(EXCHANGE.busy)throw Error('同步中，请稍后再试');
    await flush();
    for(const d of selected){
     await store.remove(d.id);S.docs=S.docs.filter(x=>x.id!==d.id);S.tabs=S.tabs.filter(x=>x!==d.id);
-    history.delete(d.id);markExchangeDeleted(d.id);
+    history.delete(d.id);
    }
    if(dirs.length){
-    const state=await exchangeState(),removed=S.folders.filter(f=>dirs.some(dir=>within(f,dir)));
+    const removed=S.folders.filter(f=>dirs.some(dir=>within(f,dir)));
     const keep=S.folders.filter(f=>!removed.includes(f));
-    if(state.folder)state.retired=[...new Set([...state.retired,...removed.map(dirOfFolder)])];
-    await saveFolders(keep,[],state);S.folders=keep;
+    await saveFolders(keep,[]);S.folders=keep;
    }
-   closeModal();renderLibrary();scheduleSync('folders',600);
+   closeModal();renderLibrary();
   }});
   return;
  }
  async function apply(parent){
-  if(EXCHANGE.busy)throw Error('同步中，请稍后再试');
   await flush();
   let paths=S.folders,edits=selected.map(d=>({...d}));
   if(action==='move'){
@@ -112,12 +109,10 @@ async function handleBatch(action,ids,dirs){
    }
    edits.forEach(d=>{if(ids.includes(d.id))d.folder=parent;});
   }else edits.forEach(d=>d.favorite=action==='favorite');
-  const state=await exchangeState();
-  if(state.folder)state.retired=[...new Set([...state.retired,...S.folders.filter(f=>!paths.includes(f)).map(dirOfFolder)])];
-  await saveFolders(paths,edits,state);
+  await saveFolders(paths,edits);
   S.folders=paths;
   for(const d of edits)Object.assign(S.docs.find(x=>x.id===d.id),d);
-  if(modal.open)closeModal();renderLibrary();scheduleSync('folders',600);
+  if(modal.open)closeModal();renderLibrary();
  }
  if(action==='move'){
   dialog('移动所选项目',`<select name="folder" class="field-input"><option value="">我的文档</option>${S.folders.filter(f=>!dirs.some(d=>within(f,d))).map(f=>`<option value="${E(f)}">${E(f)}</option>`).join('')}</select>${actions('移动')}`,{submit:f=>apply(f.get('folder'))});
@@ -135,7 +130,7 @@ function renderLibrary(){
    if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefault();el.click();}
  });
  $('#library-search').addEventListener('input',e=>{const p=e.target.selectionStart;S.query=e.target.value;renderLibrary();const input=$('#library-search');input.focus();try{input.setSelectionRange(p,p);}catch{}});
- $('#sort-select').onchange=e=>{S.sort=e.target.value;renderLibrary();};refreshExchangeBadge();
+ $('#sort-select').onchange=e=>{S.sort=e.target.value;renderLibrary();};
 }
 const TEMPLATES=[['blank','空白'],['ruled','横线'],['grid','方格'],['dot','点阵']];
 function templateChoices(template){return `<div class="template-grid" role="radiogroup" aria-label="内页样式">${TEMPLATES.map(([v,l])=>`<button type="button" class="template-choice ${v===template?'active':''}" data-template="${v}" role="radio" aria-checked="${v===template}"><div class="template-preview ${v}"></div><span>${l}</span></button>`).join('')}</div>`;}
@@ -236,7 +231,7 @@ function themeDialog(){
 }
 async function renameDoc(id=S.active){const d=S.docs.find(x=>x.id===id);if(!d)return;const value=await ask('重命名','名称',d.title);if(value){const old=d.title,p0=d.pages[0];if(d.kind==='notebook'&&p0&&p0.template!=='guide'&&p0.sourceIndex===null&&p0.title!==undefined&&(p0.title===old||!p0.title)){p0.title=value;if(S.active===id){updateThumbTitle(0,value);if(S.page===0)run(()=>showPage({resetScroll:false}));updateThumb(0);}}d.title=value;d.updatedAt=Date.now();await store.save(d);if(S.active){refreshTitle();if(d.kind==='discussion')$('.discussion-intro h1').textContent=d.title;}else renderLibrary();}}
 function moveDoc(id){const d=S.docs.find(x=>x.id===id);dialog('移动到文件夹',`<label class="field-label" for="target-folder">文件夹</label><select class="field-input" id="target-folder" name="folder"><option value="">我的文档</option>${S.folders.map(f=>`<option ${d.folder===f?'selected':''} value="${E(f)}">${E(f)}</option>`).join('')}</select>${actions('移动')}`,{submit:async f=>{d.folder=f.get('folder');await store.save(d);closeModal();if(!S.active)renderLibrary();toast('笔记已移动');}});}
-function deleteDoc(id){const d=S.docs.find(x=>x.id===id);dialog('删除这本笔记？',`<p class="help-note">“${E(d.title)}”将从本机移除，无法撤销。${EXCHANGE.status?.folder?'笔记库文件夹里对应的文件会移到回收站。':'需要的话，先在「⋯」菜单里导出一份 .inknote 备份。'}</p>${actions('删除',true)}`,{submit:async()=>{await flush();await store.remove(id);S.docs=S.docs.filter(x=>x.id!==id);S.tabs=S.tabs.filter(x=>x!==id);history.delete(id);closeModal();if(S.active===id||!S.active)renderLibrary();toast('笔记已删除');markExchangeDeleted(id);}});}
+function deleteDoc(id){const d=S.docs.find(x=>x.id===id);dialog('删除这本笔记？',`<p class="help-note">“${E(d.title)}”将从本机移除，无法撤销。需要的话，先在「⋯」菜单里导出一份 .inknote 备份。</p>${actions('删除',true)}`,{submit:async()=>{await flush();await store.remove(id);S.docs=S.docs.filter(x=>x.id!==id);S.tabs=S.tabs.filter(x=>x!==id);history.delete(id);closeModal();if(S.active===id||!S.active)renderLibrary();toast('笔记已删除');}});}
 
 async function openDoc(id){
  if(S.split?.id===id){S.split.frame.focus();toast('这本笔记正在右侧分屏中，可以直接在右侧编辑');return;}
@@ -908,7 +903,7 @@ async function startNative(){
  T.penAuto=!!await store.setting('penAuto');
  window.addEventListener('pointerdown',e=>{if(e.pointerType==='pen'){T.pen=performance.now();if(S.active)penSeen();}},true);
  window.addEventListener('pointermove',e=>{if(e.pointerType==='pen')T.pen=performance.now();},{capture:true,passive:true});
- Native.init({onBack:nativeBack,onPause:()=>{try{finishText();}catch{}run(flush);},onResume:()=>{if(!S.active&&$('.gx-main'))run(refreshExchangeBadge);}});
+ Native.init({onBack:nativeBack,onPause:()=>{try{finishText();}catch{}run(flush);}});
 }
 // Android back button / back gesture: close what is open, step by step; on the library, leave the app.
 async function nativeBack(){
@@ -924,7 +919,7 @@ async function nativeBack(){
 }
 function nativeHelp(){
  const rows=[['touch','一指','书写；开启「仅用笔书写」或用浏览工具时，一指拖动页面'],['pinch','两指','拖动页面、捏合缩放；两指轻点一下撤销'],['pen','触控笔','始终书写。第一次使用触控笔时会自动开启「仅用笔书写」，手掌碰到屏幕不会乱画'],['single-page','单页翻页','在页面顶端或底端继续拉动，松手就翻页'],['arrow','返回键','关闭对话框和菜单，再按一次回到笔记库']];
- dialog('使用帮助',`<div class="gesture-list">${rows.map(([i,a,b])=>`<div class="gesture-row"><span class="gesture-icon">${icon(i)}</span><span><strong>${a}</strong><small>${b}</small></span></div>`).join('')}</div><div class="help-grid"><div><strong>${icon('lasso')}套索</strong><p>框出内容后可拖动、复制、粘贴或删除；在文字上双击可以直接修改。</p></div><div><strong>${icon('title')}页面标题</strong><p>在页面顶部写标题，日期和时间显示在标题下方。第 1 页的标题会同步成笔记名称。</p></div><div><strong>${icon('eraser')}橡皮擦</strong><p>「整笔」碰到就删除整条笔迹；「局部」只擦掉经过的部分。</p></div><div><strong>${icon('comment')}批注与帖子</strong><p>批注固定在页面或笔迹上；帖子一页一帖，可多楼层、逐层回复。</p></div><div><strong>${icon('shield')}保存</strong><p>笔记自动保存在这台设备上。卸载墨页会删除笔记：换手机或卸载之前，请在「设置 → 导入导出」里一键导出全部笔记。</p></div><div><strong>${icon('download')}导出</strong><p>导出的 PDF、备份和压缩包保存在手机的「文档 › 墨页」文件夹，也可以直接发送到其他应用。</p></div></div>`);
+ dialog('使用帮助',`<div class="gesture-list">${rows.map(([i,a,b])=>`<div class="gesture-row"><span class="gesture-icon">${icon(i)}</span><span><strong>${a}</strong><small>${b}</small></span></div>`).join('')}</div><div class="help-grid"><div><strong>${icon('lasso')}套索</strong><p>框出内容后可拖动、复制、粘贴或删除；在文字上双击可以直接修改。</p></div><div><strong>${icon('title')}页面标题</strong><p>在页面顶部写标题，日期和时间显示在标题下方。第 1 页的标题会同步成笔记名称。</p></div><div><strong>${icon('eraser')}橡皮擦</strong><p>「整笔」碰到就删除整条笔迹；「局部」只擦掉经过的部分。</p></div><div><strong>${icon('comment')}批注与帖子</strong><p>批注固定在页面或笔迹上；帖子一页一帖，可多楼层、逐层回复。</p></div><div><strong>${icon('shield')}保存</strong><p>笔记自动保存在这台设备上。卸载墨页会删除笔记：换手机或卸载之前，请先导出笔记备份。</p></div><div><strong>${icon('download')}导出</strong><p>导出的 PDF、备份和压缩包保存在手机的「文档 › 墨页」文件夹，也可以直接发送到其他应用。</p></div></div>`);
 }
 // ---------- Rich text boxes (OneNote-style containers) ----------
 // Boxes live as DOM over the canvas on the open page (crisp at every zoom, edited in place);
@@ -1405,7 +1400,13 @@ async function readBackup(file){
 }
 async function importFiles(files){
  if(importing){toast('正在导入，请稍候');return;}importing=true;let last;const paired=new Set(),list=[...files].sort((a,b)=>(/\.inknote$/i.test(b.name)?1:0)-(/\.inknote$/i.test(a.name)?1:0));
- try{finishText();await flush();for(const f of list){if(paired.has(f))continue;try{if(f.size>1024*1024*1024)throw new Error('文件超过 1 GB，请先拆分再导入。');if(/\.(xnote|xcanvas)$/i.test(f.name)){last=await importBackup(null,await readPortable(f));continue;}if(f.name.toLowerCase().endsWith('.inknote')){const {data,source}=await readBackup(f),mate=!source&&typeof data?.sourceFile==='string'?list.find(x=>x.name===data.sourceFile):null;if(mate)paired.add(mate);last=await importBackup(null,{data,source:mate?async()=>new Uint8Array(await mate.arrayBuffer()):source});}else{const imp=P.importerFor(f.name)||(f.type==='application/pdf'?P.importerFor('file.pdf'):null);if(!imp)throw new Error(unsupportedFile(f.name));const r=await imp.import(f);if(typeof r==='string')last=r;}}catch(e){failure(new Error(`${f.name}：${e.message}`));}}if(last){await openDoc(last);toast('导入完成，可以开始批注了');}}finally{importing=false;$('#file-input').value='';}}
+ try{finishText();await flush();for(const f of list){if(paired.has(f))continue;try{if(f.size>1024*1024*1024)throw new Error('文件超过 1 GB，请先拆分再导入。');if(/\.(xnote|xcanvas)$/i.test(f.name)){last=await importBackup(null,await readPortable(f));continue;}if(/\.zip$/i.test(f.name)){
+   const entries=await readZip(f);
+   const notes=[...entries].filter(([path])=>/\.inknote$/i.test(path)&&!path.split('/').pop().startsWith('.'));
+   if(!notes.length)throw Error('压缩包内没有 .inknote 笔记。');
+   for(const [,entry] of notes)last=await importBackup(new Blob([await readEntry(entry)]));
+   continue;
+  }if(f.name.toLowerCase().endsWith('.inknote')){const {data,source}=await readBackup(f),mate=!source&&typeof data?.sourceFile==='string'?list.find(x=>x.name===data.sourceFile):null;if(mate)paired.add(mate);last=await importBackup(null,{data,source:mate?async()=>new Uint8Array(await mate.arrayBuffer()):source});}else{const imp=P.importerFor(f.name)||(f.type==='application/pdf'?P.importerFor('file.pdf'):null);if(!imp)throw new Error(unsupportedFile(f.name));const r=await imp.import(f);if(typeof r==='string')last=r;}}catch(e){failure(new Error(`${f.name}：${e.message}`));}}if(last){await openDoc(last);toast('导入完成，可以开始批注了');}}finally{importing=false;$('#file-input').value='';}}
 async function importPdf(file){
  toast('正在读取 '+file.name);const bytes=new Uint8Array(await file.arrayBuffer());const {pdf}=await readPdf(bytes,passwordPrompt);if(pdf.numPages>2000){await pdf.destroy();throw new Error('第一版最多支持 2000 页文档，请先拆分。');}
  const d={id:uid(),title:file.name.replace(/\.pdf$/i,''),kind:'pdf',color:'sand',folder:S.view.startsWith('folder:')?S.view.slice(7):'',createdAt:Date.now(),updatedAt:Date.now(),pages:[],lastPage:0};
@@ -1430,9 +1431,8 @@ async function importBackup(file,opts={}){
  if(sync&&typeof raw.folder==='string'&&raw.folder&&raw.folder.length<=420&&!S.folders.includes(raw.folder)){S.folders=expanded([...S.folders,raw.folder],[]);await store.setSetting('folders',S.folders);}
  const d={id:sync&&typeof raw.id==='string'&&/^[\w-]{8,64}$/.test(raw.id)?raw.id:uid(),title:raw.title.slice(0,160),kind:pages.some(p=>p.sourceIndex!==null)?'pdf':pages.some(p=>p.reading)?'ebook':raw.kind==='discussion'?'discussion':'notebook',format:typeof raw.format==='string'?raw.format.slice(0,16):undefined,canvasType:raw.kind==='discussion'?'discussion':raw.kind==='notebook'&&typeof raw.canvasType==='string'&&/^[a-z][\w-]{0,40}$/.test(raw.canvasType)&&raw.canvasType!=='discussion'?raw.canvasType:'plain',color:['olive','sand','blue','pink'].includes(raw.color)?raw.color:'olive',folder:!sync?currentFolder():S.folders.includes(raw.folder)?raw.folder:'',favorite:!!raw.favorite,createdAt:(sync||raw.kind==='discussion')&&numeric(raw.createdAt,0,8e15)?raw.createdAt:Date.now(),updatedAt:sync&&numeric(raw.updatedAt,0,8e15)?raw.updatedAt:Date.now(),lastPage:0,pages};
  if(d.kind==='discussion')ensureDiscussionFloors(d.pages[0]);
- const reuse=sync&&opts.keepBinary&&S.docs.some(x=>x.id===d.id);
- let bytes,pdf;if(pages.some(p=>p.sourceIndex!==null)&&!reuse){bytes=await source?.();if(!bytes)throw new Error(typeof data.sourceFile==='string'?`这是「${data.sourceFile}」的批注文件，请把它和原文件一起选择导入，或放进笔记库文件夹。`:'备份缺少原始 PDF。');if(!sync){({pdf}=await readPdf(bytes,passwordPrompt));for(const p of pages){if(p.sourceIndex===null)continue;if(p.sourceIndex>=pdf.numPages){await pdf.destroy();throw new Error('备份页面与原始 PDF 不匹配。');}const v=(await pdf.getPage(p.sourceIndex+1)).getViewport({scale:1});if(Math.abs(v.width-p.width)>1||Math.abs(v.height-p.height)>1){await pdf.destroy();throw new Error('备份页面尺寸不匹配。');}}}}
- if(d.kind==='ebook'&&source&&!reuse)bytes=await source();
+ let bytes,pdf;if(pages.some(p=>p.sourceIndex!==null)){bytes=await source?.();if(!bytes)throw new Error(typeof data.sourceFile==='string'?`这是「${data.sourceFile}」的批注文件，请把它和原文件一起选择导入。`:'备份缺少原始 PDF。');if(!sync){({pdf}=await readPdf(bytes,passwordPrompt));for(const p of pages){if(p.sourceIndex===null)continue;if(p.sourceIndex>=pdf.numPages){await pdf.destroy();throw new Error('备份页面与原始 PDF 不匹配。');}const v=(await pdf.getPage(p.sourceIndex+1)).getViewport({scale:1});if(Math.abs(v.width-p.width)>1||Math.abs(v.height-p.height)>1){await pdf.destroy();throw new Error('备份页面尺寸不匹配。');}}}}
+ if(d.kind==='ebook'&&source)bytes=await source();
  if(sync){if(bytes)await store.putBinary(d.id,bytes);await store.save(d);const i=S.docs.findIndex(x=>x.id===d.id);if(i>=0)S.docs[i]=d;else S.docs.push(d);history.delete(d.id);searchCache.delete(d.id);await releasePdfs(S.active===d.id?d.id:S.active);return d.id;}
  try{if(bytes)await store.putBinary(d.id,bytes);await store.save(d);}catch(e){await store.remove(d.id);if(pdf)await pdf.destroy();throw e;}S.docs.push(d);if(pdf)cachePdf(d.id,pdf);return d.id;
 }
@@ -1443,9 +1443,9 @@ function showHelp(){
  if(NATIVE)return nativeHelp();
  const keys=(...k)=>k.map(x=>`<kbd class="shortcut">${x}</kbd>`).join('');
  const rows=[['画笔 · 荧光笔 · 橡皮擦',keys('P','H','E')],['文字 · 矩形 · 套索',keys('T','R','L')],['拖动浏览 · 插入批注',keys('V','C')],['撤销 · 重做',keys('Ctrl Z','Ctrl Shift Z')],['保存',keys('Ctrl S')],['文档内查找 · 搜索笔记',keys('Ctrl F','Ctrl K')],['导出 PDF',keys('Ctrl Shift E')],['缩放页面',keys('Ctrl 滚轮')],['翻页',keys('PageUp','PageDown')],['复制 · 剪切 · 粘贴所选',keys('Ctrl C','Ctrl X','Ctrl V')],['复制一份 · 全选',keys('Ctrl D','Ctrl A')],['删除所选内容',keys('Delete')],['切换整笔 / 局部擦除',keys('E','再按 E')],['分屏打开另一本',keys('Ctrl \\')],['完成文字 · 发送回复',keys('Ctrl Enter')]];
- dialog('快捷键与帮助',`<div class="shortcut-list">${rows.map(([a,b])=>`<div class="menu-row"><span>${a}</span><span class="keys">${b}</span></div>`).join('')}</div><div class="help-grid"><div><strong>${icon('pen')}书写</strong><p>开启「仅用笔」后只有触控笔能书写，手指用于滚动。画笔会随笔压变化粗细。</p></div><div><strong>${icon('lasso')}套索</strong><p>框出内容后可拖动、复制、粘贴或删除；双击文字直接修改。</p></div><div><strong>${icon('title')}页面标题</strong><p>在页面顶部写标题，日期和时间显示在标题下方。第 1 页的标题会同步成笔记名称。</p></div><div><strong>${icon('split')}分屏</strong><p>点击顶栏的分屏按钮，在右侧打开另一本笔记，两边各自编辑、各自保存。</p></div><div><strong>${icon('eraser')}橡皮擦</strong><p>「整笔」碰到就删除整条笔迹；「局部」只擦掉经过的部分。</p></div><div><strong>${icon('comment')}批注与帖子</strong><p>批注固定在页面或笔迹上；帖子一页一帖，可多楼层、逐层回复。</p></div><div><strong>${icon('shield')}保存</strong><p>笔记自动保存在本机。左下角「笔记库文件夹」可以选一个文件夹（网盘同步文件夹、U 盘都行），全部笔记会以普通文件放在里面，和侧边栏一致；复制进去的 PDF、电子书会自动导入。</p></div></div>`);
+ dialog('快捷键与帮助',`<div class="shortcut-list">${rows.map(([a,b])=>`<div class="menu-row"><span>${a}</span><span class="keys">${b}</span></div>`).join('')}</div><div class="help-grid"><div><strong>${icon('pen')}书写</strong><p>开启「仅用笔」后只有触控笔能书写，手指用于滚动。画笔会随笔压变化粗细。</p></div><div><strong>${icon('lasso')}套索</strong><p>框出内容后可拖动、复制、粘贴或删除；双击文字直接修改。</p></div><div><strong>${icon('title')}页面标题</strong><p>在页面顶部写标题，日期和时间显示在标题下方。第 1 页的标题会同步成笔记名称。</p></div><div><strong>${icon('split')}分屏</strong><p>点击顶栏的分屏按钮，在右侧打开另一本笔记，两边各自编辑、各自保存。</p></div><div><strong>${icon('eraser')}橡皮擦</strong><p>「整笔」碰到就删除整条笔迹；「局部」只擦掉经过的部分。</p></div><div><strong>${icon('comment')}批注与帖子</strong><p>批注固定在页面或笔迹上；帖子一页一帖，可多楼层、逐层回复。</p></div><div><strong>${icon('shield')}保存</strong><p>笔记自动保存在本机。需要在其他设备上继续编辑时，可使用「云同步」或导出跨端副本。</p></div></div>`);
 }
-async function settings(){const storage=await navigator.storage?.estimate?.().catch(()=>({}));const used=(storage?.usage||0)/1024/1024;dialog('偏好设置',`<div class="settings-section"><label class="switch setting-switch"><input type="checkbox" id="setting-pen" role="switch" ${S.penOnly?'checked':''}><span class="switch-track" aria-hidden="true"></span><span class="switch-label"><strong>仅允许触控笔书写</strong><small>${NATIVE?'开启后手指只用来滚动和缩放；关闭时一指书写，两指滚动和缩放。第一次用触控笔时会自动开启。':'手指用于滚动和缩放；关闭时鼠标、触控笔和手指都可以书写。'}</small></span></label></div><div class="field-label">翻页方式</div>${scrollModeChoice(S.scrollMode)}<p class="field-hint">连续滚动：页面上下相连，像 PDF 阅读器一样一直滚下去。单页翻页：一次显示一页，滚到页面底部再滚动就翻到下一页。</p><div class="field-label">书写工具栏位置</div>${dockChoice(S.toolbarDock)}<p class="field-hint">也可以直接拖动工具栏左端的把手，放到页面的任意一边。</p><div class="field-label">本机笔记</div><div class="storage-meter" style="--amount:${Math.min(100,Math.max(1,(storage?.usage||0)/(storage?.quota||1)*100))}%"><span></span></div><p class="storage-text">${S.docs.length} 本笔记 · 已使用约 ${used.toFixed(1)} MB</p>${NATIVE?'<p class="help-note">笔记保存在这台设备的应用数据中。<strong>卸载墨页会同时删除这些笔记</strong>：换手机或卸载之前，请先在「导入导出」里一键导出全部笔记。</p>':'<p class="help-note">笔记保存在这台电脑的应用数据中，同时可以在「笔记库文件夹」里放一份普通文件。换电脑时，在新电脑上选同一个文件夹即可。</p>'}<div class="menu-choices"><button type="button" id="settings-cloud">${icon('folder')}<span>云同步 · 百度网盘<small>扫码登录、自动同步和历史版本</small></span></button><button type="button" id="settings-theme">${glyph('palette')}配色与外观</button><button type="button" id="settings-exchange">${icon('folder')}${NATIVE?'<span>导入导出<small>一键导出全部笔记（.zip），或导入 .inknote 备份和导出的压缩包</small></span>':'<span>笔记库文件夹<small>笔记以普通文件放在你选的文件夹里，和侧边栏一致；复制进去的文件自动导入</small></span>'}</button><button type="button" id="settings-converter">${icon('reading')}<span>选择 Calibre 转换组件<small>用于 MOBI、AZW3、RTF 等格式；需先在本机安装 Calibre</small></span></button><button type="button" id="settings-help">${icon('help')}<span>快捷键与使用帮助</span></button></div>${actions('保存设置')}`,{submit:async f=>{S.penOnly=$('#setting-pen').checked;await store.setSetting('penOnly',S.penOnly);setToolbarDock(f.get('dock'));setScrollMode(f.get('scrollMode'),{quiet:true});closeModal();if(S.active&&$('#pen-only')){$('#pen-only').checked=S.penOnly;updateTouch();}toast('设置已保存');}});$('#settings-cloud').onclick=()=>run(()=>cloud.open());$('#settings-help').onclick=showHelp;$('#settings-theme').onclick=themeDialog;$('#settings-exchange').onclick=()=>run(async()=>{closeModal();await exchangeDialog();});$('#settings-converter').onclick=()=>run(async()=>{if(!window.desktop?.chooseConverter)throw new Error('请在独立桌面版中选择 Calibre 的 ebook-convert.exe');const r=await window.desktop.chooseConverter();if(r?.error)throw new Error(r.error);if(r?.selected)toast('Calibre 转换组件已设置');});}
+async function settings(){const storage=await navigator.storage?.estimate?.().catch(()=>({}));const used=(storage?.usage||0)/1024/1024;dialog('偏好设置',`<div class="settings-section"><label class="switch setting-switch"><input type="checkbox" id="setting-pen" role="switch" ${S.penOnly?'checked':''}><span class="switch-track" aria-hidden="true"></span><span class="switch-label"><strong>仅允许触控笔书写</strong><small>${NATIVE?'开启后手指只用来滚动和缩放；关闭时一指书写，两指滚动和缩放。第一次用触控笔时会自动开启。':'手指用于滚动和缩放；关闭时鼠标、触控笔和手指都可以书写。'}</small></span></label></div><div class="field-label">翻页方式</div>${scrollModeChoice(S.scrollMode)}<p class="field-hint">连续滚动：页面上下相连，像 PDF 阅读器一样一直滚下去。单页翻页：一次显示一页，滚到页面底部再滚动就翻到下一页。</p><div class="field-label">书写工具栏位置</div>${dockChoice(S.toolbarDock)}<p class="field-hint">也可以直接拖动工具栏左端的把手，放到页面的任意一边。</p><div class="field-label">本机笔记</div><div class="storage-meter" style="--amount:${Math.min(100,Math.max(1,(storage?.usage||0)/(storage?.quota||1)*100))}%"><span></span></div><p class="storage-text">${S.docs.length} 本笔记 · 已使用约 ${used.toFixed(1)} MB</p><p class="help-note">笔记自动保存在本机。可在文档菜单中导出跨端副本或备份。</p><div class="menu-choices"><button type="button" id="settings-cloud">${icon('folder')}<span>云同步 · 百度网盘<small>扫码登录、自动同步和历史版本</small></span></button><button type="button" id="settings-theme">${glyph('palette')}配色与外观</button><button type="button" id="settings-converter">${icon('reading')}<span>选择 Calibre 转换组件<small>用于 MOBI、AZW3、RTF 等格式；需先在本机安装 Calibre</small></span></button><button type="button" id="settings-help">${icon('help')}<span>快捷键与使用帮助</span></button></div>${actions('保存设置')}`,{submit:async f=>{S.penOnly=$('#setting-pen').checked;await store.setSetting('penOnly',S.penOnly);setToolbarDock(f.get('dock'));setScrollMode(f.get('scrollMode'),{quiet:true});closeModal();if(S.active&&$('#pen-only')){$('#pen-only').checked=S.penOnly;updateTouch();}toast('设置已保存');}});$('#settings-cloud').onclick=()=>run(()=>cloud.open());$('#settings-help').onclick=showHelp;$('#settings-theme').onclick=themeDialog;$('#settings-converter').onclick=()=>run(async()=>{if(!window.desktop?.chooseConverter)throw new Error('请在独立桌面版中选择 Calibre 的 ebook-convert.exe');const r=await window.desktop.chooseConverter();if(r?.error)throw new Error(r.error);if(r?.selected)toast('Calibre 转换组件已设置');});}
 async function newDiscussion(initial={}){
  let images=[],reading=false;
  dialog('新建帖子',`<label class="field-label" for="post-title">标题</label><input class="field-input" name="title" id="post-title" maxlength="160" required placeholder="这一页想记录什么？" autocomplete="off"><label class="field-label" for="post-body">主楼 · 1楼</label><textarea class="field-input" name="body" id="post-body" rows="6" maxlength="20000" placeholder="写下正文。发表后可以继续发 2 楼、3 楼，或逐层回复。" required></textarea><div class="compose-image-row"><label class="btn tonal small" for="post-image-files">${icon('image')}添加图片</label><input id="post-image-files" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple><span class="field-hint">最多 12 张，显示为正方形缩略图，点击看原图</span></div><div class="comment-images" id="post-images-preview"></div><p class="help-note">每个帖子单独占一页，创建日期和时间自动记录。</p>${actions('发表帖子')}`,{submit:async f=>{
@@ -1864,478 +1864,6 @@ function bindToolbarDock(){
  handle.onkeydown=e=>{const dock={ArrowDown:'bottom',ArrowUp:'top',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(dock){e.preventDefault();e.stopPropagation();setToolbarDock(dock);handle.focus();}};
 }
 function dockChoice(value){return `<div class="segmented" role="radiogroup" aria-label="工具栏位置">${DOCKS.map(v=>`<label><input type="radio" name="dock" value="${v}" ${v===value?'checked':''}><span>${icon('check')}${DOCK_NAMES[v]}</span></label>`).join('')}</div>`;}
-// ---------- 笔记库文件夹 (library folder) ----------
-// The user picks one folder (it may sit inside a OneDrive / 百度网盘 sync folder or on a USB stick) and 墨页 keeps it as
-// a plain-file copy of the library that matches the sidebar: one sub-folder per sidebar folder; notebooks and posts as
-// "<title>-<id>.inknote"; imported PDFs and e-books as the original file plus "<file>.inknote" next to it holding the
-// annotations. Files and folders the user copies in are imported, moving a file to another sub-folder moves the note,
-// renaming or moving a note in 墨页 renames or moves its files. IndexedDB stays the primary copy: a file that disappears
-// from the folder never deletes a note by itself — 墨页 asks first.
-const EXCHANGE={shown:new Map(),state:null,status:null,busy:false,again:false,recheck:false,retryHome:false,timer:0,progress:'',seen:new Map(),meta:new Map()};
-const exchangeDesktop=()=>!!window.desktop?.exchange&&!EMBED;
-async function xcall(channel,payload){const r=await window.desktop.exchange(channel,payload);if(r?.error)throw new Error(r.error);return r?.value;}
-function ago(t){const s=Math.max(0,(Date.now()-t)/1000);return s<60?'刚刚':s<3600?Math.floor(s/60)+' 分钟前':s<86400?Math.floor(s/3600)+' 小时前':new Date(t).toLocaleDateString('zh-CN',{month:'short',day:'numeric'});}
-const SOURCE_EXT=new Set(['pdf','epub','txt','md','fb2','html','htm','cbz','mobi','azw','azw3','azw4','prc','rtf','docx','odt','chm','lit','lrf','pdb','snb','tcr','djvu','cbr']);
-const SYSTEM_DIR=/^(\$recycle\.bin|system volume information|recycler|found\.\d+)$/i;
-const isNoteFile=n=>/\.inknote$/i.test(n);
-const baseOfPath=p=>p.split('/').pop();
-const dirOfPath=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
-const extOfName=n=>{const b=baseOfPath(n);return b.includes('.')?b.split('.').pop().toLowerCase():'';};
-const stemOf=n=>{const b=baseOfPath(n),i=b.lastIndexOf('.');return i>0?b.slice(0,i):b;};
-const samePath=(a,b)=>!!a&&!!b&&a.toLowerCase()===b.toLowerCase();
-const stampOf=f=>f.size+':'+f.mtime;
-const sizeText=n=>n>=1073741824?(n/1073741824).toFixed(1)+' GB':Math.max(1,Math.round(n/1048576))+' MB';
-// A file or folder name Windows accepts: no reserved characters or device names, no leading dot, no trailing dot or space.
-function seg(s,max=100){let v=String(s||'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/^[.\s]+/,'').slice(0,max).replace(/[.\s]+$/,'');if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(v))v+='_';return v||'未命名';}
-const dirOfFolder=f=>f?f.split('/').map(part=>seg(part,200)).join('/'):'';
-const folderOfDir=dir=>!dir?'':S.folders.find(f=>samePath(dirOfFolder(f),dir))??dir;
-const shortId=id=>String(id).replace(/[^\w-]/g,'').slice(0,8);
-const noteName=d=>{const dir=dirOfFolder(d.folder);return (dir?dir+'/':'')+seg(d.title,80)+'-'+shortId(d.id)+'.inknote';};
-const ofNote=(name,id)=>baseOfPath(name).toLowerCase().endsWith('-'+shortId(id).toLowerCase()+'.inknote');
-// PDFs and e-books are mirrored as their original file (the one that was imported); everything else as .inknote.
-function sourceExt(d){if(d.kind==='pdf')return 'pdf';if(d.kind==='ebook'){const f=String(d.format||'').toLowerCase();return SOURCE_EXT.has(f)?f:null;}return null;}
-const mirrored=d=>!(d.sample&&d.sample===d.updatedAt); // untouched sample notes exist on every computer already
-async function exchangeState(){
- if(!EXCHANGE.state){
-  const s=await store.setting('exchangeState'),o=s&&typeof s==='object'?s:{},obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
-  EXCHANGE.state={map:obj(o.map),lastExport:o.lastExport||0,lastImport:o.lastImport||0,lastSync:o.lastSync||0,auto:o.auto!==false,folder:typeof o.folder==='string'?o.folder:null,dirs:Array.isArray(o.dirs)?o.dirs:[],ignore:obj(o.ignore),retired:o.retired||[],ignoreDirs:Array.isArray(o.ignoreDirs)?o.ignoreDirs:[],failed:obj(o.failed),gone:Array.isArray(o.gone)?o.gone:[]};
- }
- return EXCHANGE.state;
-}
-async function saveExchangeState(){await store.setSetting('exchangeState',EXCHANGE.state);}
-// Another folder was chosen: forget where files were (versions are kept, so conflicts are still noticed).
-function adoptFolder(st,folder){
- if(st.folder===folder)return;
- if(st.folder!==null){
-  for(const [id,e] of Object.entries(st.map)){if(e.deleted){delete st.map[id];continue;}for(const k of ['file','fileStamp','side','sideStamp','src','srcStamp','srcSize'])delete e[k];}
-  st.dirs=[];st.retired=[];st.ignore={};st.ignoreDirs=[];st.failed={};st.gone=[];
- }
- st.folder=folder;EXCHANGE.seen.clear();EXCHANGE.meta.clear();
-}
-async function refreshExchangeBadge(){
- const el=$('#exchange-status');if(!el)return;const st=await exchangeState().catch(()=>null),text=el.querySelector('.exchange-text');
- if(exchangeDesktop()&&!EXCHANGE.status)EXCHANGE.status=await xcall('exchange:status').catch(()=>null);
- const f=EXCHANGE.status?.folder,gone=st?.gone?.length||0;let t;
- if(!exchangeDesktop()){const last=Math.max(st?.lastExport||0,st?.lastImport||0);t=last?(st.lastExport>=st.lastImport?'上次导出 · ':'上次导入 · ')+ago(last):'一键导入导出';}
- else if(!f)t='笔记库文件夹 · 未设置';
- else if(!EXCHANGE.status.exists)t='笔记库文件夹 · 找不到';
- else if(EXCHANGE.busy)t=EXCHANGE.progress||'正在同步…';
- else if(gone)t=gone+' 个文件已从文件夹删除';
- else if(!st?.auto)t='笔记库文件夹 · 自动同步已关';
- else t=st?.lastSync?'笔记库已同步 · '+ago(st.lastSync):'笔记库文件夹';
- if(text)text.textContent=t;
- el.classList.toggle('syncing',EXCHANGE.busy);el.classList.toggle('attention',!!gone||(!!f&&EXCHANGE.status?.exists===false));
- el.title=f?'笔记库文件夹：'+f:exchangeDesktop()?'选择一个文件夹，墨页会把全部笔记以普通文件放在里面':'一键导出全部笔记，或从文件导入';
- if(EXCHANGE.retryHome&&!S.active){EXCHANGE.retryHome=false;scheduleSync('home',800);}
-
-}
-function markExchangeDeleted(id){run(async()=>{const st=await exchangeState(),e=st.map[id];st.gone=st.gone.filter(g=>g.id!==id);if(e)e.deleted=true;await saveExchangeState();if(e)scheduleSync('delete',600);});}
-function scheduleSync(reason,delay=2500){
- if(!exchangeDesktop()||closing||(EXCHANGE.status&&!EXCHANGE.status.folder))return;
- // A pending manual request or recheck is not downgraded by a later save / focus / watch trigger.
- const rank=r=>r==='manual'?3:r==='recheck'||r==='gone'?2:1;
- if(EXCHANGE.scheduled&&rank(EXCHANGE.nextReason)>rank(reason))reason=EXCHANGE.nextReason;
- clearTimeout(EXCHANGE.timer);EXCHANGE.scheduled=true;EXCHANGE.nextReason=reason;
- EXCHANGE.timer=setTimeout(()=>{EXCHANGE.scheduled=false;EXCHANGE.nextReason=null;run(()=>syncLibrary({reason}));},delay);
-}
-async function writeExchangeFile(name,blob,replaces=[]){
- const {token}=await xcall('exchange:write-begin',{name,size:blob.size});let ok=false,result=null;
- try{const step=16*1024*1024;for(let o=0;o<blob.size;o+=step)await xcall('exchange:write-chunk',{token,bytes:new Uint8Array(await blob.slice(o,o+step).arrayBuffer())});ok=true;}
- finally{result=await xcall('exchange:write-end',{token,ok,replaces}).catch(e=>{if(ok)throw e;return null;});}
- if(!result?.entry)throw new Error('写入「'+name+'」失败。');return result.entry;
-}
-async function readExchangeFile(f){
- const step=16*1024*1024,parts=[];
- for(let o=0;o<f.size;o+=step)parts.push(await xcall('exchange:read',{name:f.name,start:o,end:Math.min(f.size,o+step)-1}));
- return new Blob(parts);
-}
-const fileBytes=async f=>new Uint8Array(await (await readExchangeFile(f)).arrayBuffer());
-// A file copied in while it is still being written must not be imported half-way: it has to look the same twice.
-function settled(f,now){
- if(now-f.mtime>30000)return true;const s=stampOf(f),seen=EXCHANGE.seen.get(f.name);
- if(seen&&seen.stamp===s&&now-seen.at>=1500)return true;
- if(!seen||seen.stamp!==s)EXCHANGE.seen.set(f.name,{stamp:s,at:now});EXCHANGE.recheck=true;return false;
-}
-// What a library .inknote holds (id, version, the original it belongs to), read once per version of the file.
-async function libraryMeta(f){
- const stamp=stampOf(f),c=EXCHANGE.meta.get(f.name);if(c&&c.stamp===stamp)return c;
- if(f.size>1024*1024*1024)throw new Error('文件超过 1 GB。');
- const {data,source}=await readBackup(await readExchangeFile(f)),raw=data?.document;
- if(data?.format!=='inknote'||!raw||!Array.isArray(raw.pages))throw new Error('不是有效的墨页文件。');
- const light={stamp,folder:typeof raw.folder==='string'?raw.folder:'',id:typeof raw.id==='string'&&/^[\w-]{8,64}$/.test(raw.id)?raw.id:null,updatedAt:Number.isFinite(raw.updatedAt)?raw.updatedAt:0,sourceFile:typeof data.sourceFile==='string'&&data.sourceFile&&!/[/\\]/.test(data.sourceFile)?data.sourceFile:null};
- EXCHANGE.meta.set(f.name,light);return {...light,data,source};
-}
-const fullMeta=async(f,m)=>m.data?m:(EXCHANGE.meta.delete(f.name),libraryMeta(f));
-function scanIndex(scan){
- const files=new Map(scan.files.map(f=>[f.name.toLowerCase(),f]));
- return {files,has:p=>!!p&&files.has(p.toLowerCase()),get:p=>p?files.get(p.toLowerCase())||null:null};
-}
-function knownPaths(st){
- const known=new Map();
- for(const [id,e] of Object.entries(st.map)){if(e.file)known.set(e.file.toLowerCase(),{id,role:'file',stamp:e.fileStamp});if(e.side)known.set(e.side.toLowerCase(),{id,role:'side',stamp:e.sideStamp});if(e.src)known.set(e.src.toLowerCase(),{id,role:'src',stamp:e.srcStamp});}
- return known;
-}
-const ignoredDir=(st,name)=>{const d=dirOfPath(name);return !!d&&st.ignoreDirs.some(x=>samePath(x,d));};
-// Folder → 墨页: new sub-folders, new or changed files, files moved or renamed in Explorer.
-async function pullLibrary(st,scan,c){
- const now=Date.now(),ix=scanIndex(scan);let foldersChanged=false;
- const dirs=scan.folders.filter(n=>!SYSTEM_DIR.test(n)&&!st.retired.includes(n)&&!st.ignoreDirs.some(x=>samePath(x,n)));
- for(const n of dirs)if(!S.folders.some(f=>samePath(dirOfFolder(f),n))){S.folders.push(n);foldersChanged=true;c.folders++;}
- // .inknote files, grouped by note id
- let known=knownPaths(st);const byId=new Map();
- for(const f of scan.files){
-  if(!isNoteFile(f.name)||ignoredDir(st,f.name))continue;const stamp=stampOf(f),k=known.get(f.name.toLowerCase());
-  if(k&&k.role!=='src'&&k.stamp===stamp)continue; // written by 墨页 and not touched since
-  if(st.ignore[f.name]===stamp||st.failed[f.name]===stamp||!settled(f,now))continue;
-  try{
-   const m=await libraryMeta(f);
-   if(!m.id){ // a note without an id (hand-made or very old): imported once, then renamed to the library's naming
-    const full=await fullMeta(f,m);full.data.document.folder=folderOfDir(dirOfPath(f.name));const nid=await importBackup(null,{data:full.data,source:full.source}),d=S.docs.find(x=>x.id===nid);
-    st.map[nid]={file:f.name,fileStamp:stamp,local:d.updatedAt,title:d.title};c.added++;continue;
-   }
-   if(!byId.has(m.id))byId.set(m.id,[]);byId.get(m.id).push({f,m});
-  }catch(e){st.failed[f.name]=stamp;c.failed++;c.errors.push(baseOfPath(f.name)+'：'+e.message);}
- }
- for(const [id,list] of byId){
-  const e=st.map[id],knownPath=e?.side||e?.file,mine=list.find(x=>samePath(x.f.name,knownPath));
-  // The same note in a second place while the known file is still there: a copy made in Explorer, which becomes a
-  // note of its own once it has stayed for a while (a cloud client moving a file passes through this state briefly).
-  if(!mine&&knownPath&&ix.has(knownPath)){
-   for(const x of list){
-    const key='copy:'+x.f.name,seen=EXCHANGE.seen.get(key),stamp=stampOf(x.f);
-    if(!seen||seen.stamp!==stamp){EXCHANGE.seen.set(key,{stamp,at:now});EXCHANGE.later=true;continue;}
-    if(now-seen.at<15000){EXCHANGE.later=true;continue;}
-    try{await pullCopy(st,x.f,x.m,c,ix);}catch(err){st.failed[x.f.name]=stamp;c.failed++;c.errors.push(baseOfPath(x.f.name)+'：'+err.message);}
-   }
-   continue;
-  }
-  const pick=mine||list.sort((a,b)=>a.f.name.localeCompare(b.f.name))[0];
-  // 0.6.1 put every note at the top level whatever its folder: such a file does not move the note out of its folder.
-  const legacy=!dirOfPath(pick.f.name)&&ofNote(pick.f.name,id)&&(e?e.local!==undefined&&!e.file&&!e.side&&!e.src:!!pick.m.folder);
-  try{await pullNote(st,id,pick.f,pick.m,c,ix,!mine&&!legacy,legacy);}catch(err){st.failed[pick.f.name]=stampOf(pick.f);c.failed++;c.errors.push(baseOfPath(pick.f.name)+'：'+err.message);}
- }
- // originals (PDF / e-book) without an annotation file next to them
- known=knownPaths(st);const fresh=[];
- for(const f of scan.files){
-  if(isNoteFile(f.name)||ignoredDir(st,f.name))continue;const stamp=stampOf(f),k=known.get(f.name.toLowerCase());
-  if(k){if(k.role==='src'&&k.stamp!==stamp){st.map[k.id].srcStamp=stamp;st.map[k.id].srcSize=f.size;}continue;}
-  if(ix.has(f.name+'.inknote'))continue; // its annotation file brings it in
-  if(st.ignore[f.name]===stamp||st.failed[f.name]===stamp)continue;
-  // moved or renamed in Explorer: a note whose original vanished, same type and size
-  const ext=extOfName(f.name),hit=Object.entries(st.map).find(([id,e])=>e.src&&!e.deleted&&!ix.has(e.src)&&extOfName(e.src)===ext&&e.srcSize===f.size&&S.docs.some(d=>d.id===id));
-  if(hit){
-   const [id,e]=hit,d=S.docs.find(x=>x.id===id),folder=folderOfDir(dirOfPath(f.name));let changed=false;
-   if(d.folder!==folder){d.folder=folder;changed=true;}
-   if(stemOf(f.name)!==stemOf(e.src)&&stemOf(f.name)){d.title=stemOf(f.name).slice(0,160);d.updatedAt=Date.now();changed=true;}
-   if(changed)await store.save(d);
-   Object.assign(e,{src:f.name,srcStamp:stamp,srcSize:f.size,title:d.title});st.gone=st.gone.filter(g=>g.id!==id);c.moved++;continue;
-  }
-  if(settled(f,now))fresh.push(f);
- }
- // still open in another program (a copy in progress): next round
- if(fresh.length){const held=new Set((await xcall('exchange:busy',{names:fresh.map(f=>f.name)}).catch(()=>[])).map(n=>n.toLowerCase()));if(held.size){EXCHANGE.recheck=true;for(let i=fresh.length-1;i>=0;i--)if(held.has(fresh[i].name.toLowerCase()))fresh.splice(i,1);}}
- for(let i=0;i<fresh.length;i++){
-  const f=fresh[i],name=baseOfPath(f.name);EXCHANGE.progress=`正在导入 ${i+1}/${fresh.length}`;refreshExchangeBadge();
-  try{
-   if(f.size>1024*1024*1024)throw new Error('文件超过 1 GB，请先拆分再导入。');
-   const imp=P.importerFor(name);if(!imp)throw new Error(unsupportedFile(name));
-   const before=new Set(S.docs.map(d=>d.id)),r=await imp.import(new File([await readExchangeFile(f)],name));
-   const id=typeof r==='string'?r:S.docs.find(d=>!before.has(d.id))?.id,d=S.docs.find(x=>x.id===id);if(!d)throw new Error('导入没有完成。');
-   d.folder=folderOfDir(dirOfPath(f.name));await store.save(d);
-   st.map[id]={src:f.name,srcStamp:stampOf(f),srcSize:f.size,title:d.title};c.added++;
-  }catch(e){st.failed[f.name]=stampOf(f);c.failed++;c.errors.push(name+'：'+e.message);}
- }
- // notes whose file was deleted in Explorer: never deleted here without asking
- const goneNow=[];st.gone=st.gone.filter(g=>{const d=S.docs.find(x=>x.id===g.id),e=st.map[g.id];return d&&e&&!e.deleted&&!ix.has(sourceExt(d)?e.src:e.file);});
- // (not while files are still settling or a file of this note turned up elsewhere: that is a move, not a deletion)
- for(const d of EXCHANGE.recheck?[]:S.docs){
-  const e=st.map[d.id];if(!e||e.deleted||!mirrored(d)||st.gone.some(g=>g.id===d.id)||byId.has(d.id))continue;
-  const primary=sourceExt(d)?e.src:e.file;if(!primary||ix.has(primary))continue;
-  if(e.local!==d.updatedAt)continue; // edited here since: it is simply written again
-  goneNow.push({id:d.id,title:d.title,path:primary});
- }
- st.gone.push(...goneNow);c.gone+=goneNow.length;
- // sub-folders deleted or renamed in Explorer → the sidebar folder goes too, once nothing is left in it
- for(const n of [...st.dirs].sort((a,b)=>b.length-a.length)){
-  if(dirs.some(x=>samePath(x,n)))continue;const f=S.folders.find(x=>samePath(dirOfFolder(x),n));if(!f)continue;
-  if(S.folders.some(x=>parentOf(x)===f)||S.docs.some(d=>d.folder===f))continue;
-  S.folders=S.folders.filter(x=>x!==f);if(S.view==='folder:'+f)S.view='all';foldersChanged=true;c.folders++;
- }
- if(foldersChanged)await store.setSetting('folders',S.folders);
-}
-async function pullCopy(st,f,m,c,ix){
- const dir=dirOfPath(f.name),src=m.sourceFile?ix.get((dir?dir+'/':'')+m.sourceFile)||ix.get(f.name.replace(/\.inknote$/i,'')):null;
- if(m.sourceFile&&(!src||knownPaths(st).has(src.name.toLowerCase()))){st.ignore[f.name]=stampOf(f);return;} // annotations without an original of their own
- const full=await fullMeta(f,m);full.data.document.folder=folderOfDir(dir);
- const nid=await importBackup(null,{data:full.data,source:src?()=>fileBytes(src):full.source}),d=S.docs.find(x=>x.id===nid);
- st.map[nid]=src?{side:f.name,sideStamp:stampOf(f),src:src.name,srcStamp:stampOf(src),srcSize:src.size,title:d.title}:{file:f.name,fileStamp:stampOf(f),title:d.title};
- c.added++;
-}
-async function pullNote(st,id,f,m,c,ix,moved,legacy){
- const e=st.map[id]||(st.map[id]={}),local=S.docs.find(d=>d.id===id),stamp=stampOf(f),dir=dirOfPath(f.name),fUpd=m.updatedAt;
- if(e.deleted)return; // deleted here; the push removes the file
- const folder=legacy&&m.folder?m.folder:folderOfDir(dir);
- // the original next to its annotation file (also when both were renamed together in Explorer)
- const src=m.sourceFile?ix.get((dir?dir+'/':'')+m.sourceFile)||ix.get(f.name.replace(/\.inknote$/i,'')):null;
- const was=m.sourceFile?e.src:e.file,now=m.sourceFile?src?.name:f.name;
- const record=v=>{
-  if(m.sourceFile){e.side=f.name;e.sideStamp=stamp;delete e.file;delete e.fileStamp;if(src){e.src=src.name;e.srcStamp=stampOf(src);e.srcSize=src.size;}}
-  else{e.file=f.name;e.fileStamp=stamp;}
-  e.local=v;st.gone=st.gone.filter(g=>g.id!==id);
- };
- const sourceOf=full=>src?()=>fileBytes(src):full.source;
- if(!local){ // new on this computer
-  const full=await fullMeta(f,m);if(m.sourceFile&&!src&&!full.source)throw new Error('找不到原文件「'+m.sourceFile+'」，请把它和这个 .inknote 放在同一个文件夹里。');
-  if(folder&&!S.folders.includes(folder)){S.folders.push(folder);await store.setSetting('folders',S.folders);}
-  full.data.document.folder=folder;await importBackup(null,{data:full.data,source:sourceOf(full),keepId:true});
-  const d=S.docs.find(x=>x.id===id);record(d.updatedAt);e.title=d.title;c.added++;return;
- }
- const hist=e.local!==undefined,open=S.active===id||S.split?.id===id;
- if(moved&&local.folder!==folder){local.folder=folder;await store.save(local);c.moved++;}
- if(fUpd===local.updatedAt||hist&&fUpd===e.local){ // same version (perhaps moved or renamed in Explorer)
-  record(fUpd);
-  const stem=n=>m.sourceFile?stemOf(n):stemOf(n).replace(new RegExp('-'+shortId(id)+'$','i'),'');
-  if(was&&now&&!samePath(was,now)&&stem(now)&&seg(stem(now),80)!==seg(stem(was),80)){local.title=stem(now).slice(0,160);local.updatedAt=Date.now();await store.save(local);e.title=local.title;c.moved++;}
-  return;
- }
- if(!hist&&fUpd<local.updatedAt){record(fUpd);return;} // first meeting and the copy here is newer: it is written over the file
- if(hist&&local.updatedAt===e.local&&fUpd>e.local){ // changed only in the folder (another computer, a cloud drive)
-  if(open){c.busy++;EXCHANGE.retryHome=true;return;} // taken in once the note is closed
-  const full=await fullMeta(f,m);full.data.document.folder=local.folder;
-  await importBackup(null,{data:full.data,source:sourceOf(full),keepId:true,keepBinary:true});record(fUpd);e.title=S.docs.find(x=>x.id===id)?.title;c.updated++;return;
- }
- // changed in both places, or an older version was put back: the folder's version comes in as a copy, nothing is lost
- const full=await fullMeta(f,m),raw=full.data.document;raw.title=String(raw.title||'').slice(0,140)+'（导入版本）';raw.folder=local.folder;
- const binary=sourceExt(local)?await store.binary(id):null;
- await importBackup(null,{data:full.data,source:binary?async()=>new Uint8Array(binary):sourceOf(full)});
- record(fUpd);c.copies++;
-}
-// 墨页 → folder: sub-folders for every sidebar folder, new / changed / renamed / moved notes, deleted notes.
-async function pushLibrary(st,scan,c){
- const ix=scanIndex(scan),taken=new Set(ix.files.keys()),gone=new Set(st.gone.map(g=>g.id));
- const unique=(dir,stem,ext,id,self)=>{const at=s=>(dir?dir+'/':'')+s+'.'+ext;let n=at(stem);if(!taken.has(n.toLowerCase())||samePath(n,self))return n;n=at(stem+' ('+shortId(id)+')');for(let i=2;taken.has(n.toLowerCase())&&!samePath(n,self);i++)n=at(stem+' ('+shortId(id)+'-'+i+')');return n;};
- const dirs=new Set(scan.folders.map(n=>n.toLowerCase()));
- for(const f of S.folders){const n=dirOfFolder(f);if(n&&!dirs.has(n.toLowerCase())){await xcall('exchange:mkdir',{folder:n});dirs.add(n.toLowerCase());}}
- // A file changed in the folder that the pull has not taken in yet (note open, still being copied) is left alone.
- const pending=(path,recorded)=>{const f=ix.get(path);return !!(f&&recorded&&stampOf(f)!==recorded&&st.failed[f.name]!==stampOf(f));};
- // 0.6.1 kept every note as "<title>-<id>.inknote" at the top level: those are replaced by the new layout.
- const legacy=(d,e,target)=>e.file||e.side?[]:scan.files.filter(f=>!f.folder&&isNoteFile(f.name)&&ofNote(f.name,d.id)&&!samePath(f.name,target)).map(f=>f.name);
- const docs=S.docs.filter(d=>mirrored(d)&&!gone.has(d.id)&&!st.map[d.id]?.deleted);
- for(let i=0;i<docs.length;i++){
-  const d=docs[i],e=st.map[d.id]||(st.map[d.id]={}),ext=sourceExt(d);
-  if(i%10===0){EXCHANGE.progress=`正在同步 ${i+1}/${docs.length}`;refreshExchangeBadge();}
-  try{
-   if(ext){
-    if(pending(e.side,e.sideStamp)||pending(e.file,e.fileStamp))continue;
-    let src=e.src&&ix.has(e.src)?ix.get(e.src).name:null;
-    if(src){
-     const renamed=e.title!=null&&e.title!==d.title,wrongDir=!samePath(dirOfPath(src),dirOfFolder(d.folder));
-     if(renamed||wrongDir){
-      const own=extOfName(src)||ext,to=unique(dirOfFolder(d.folder),renamed?seg(d.title):stemOf(src),own,d.id,src);
-      if(!samePath(to,src)){const entry=await xcall('exchange:rename',{from:src,to});if(!entry)throw new Error('重命名「'+src+'」失败。');taken.delete(src.toLowerCase());taken.add(to.toLowerCase());Object.assign(e,{src:to,srcStamp:stampOf(entry),srcSize:entry.size});src=to;c.written++;}
-     }
-    }else{
-     const binary=await store.binary(d.id);if(!binary?.byteLength)throw new Error('「'+d.title+'」缺少原始文件。');
-     const to=unique(dirOfFolder(d.folder),seg(d.title),ext,d.id);EXCHANGE.progress='正在写入「'+d.title.slice(0,16)+'」';refreshExchangeBadge();
-     const entry=await writeExchangeFile(to,new Blob([binary]));taken.add(to.toLowerCase());Object.assign(e,{src:to,srcStamp:stampOf(entry),srcSize:entry.size});src=to;c.written++;
-    }
-    const side=src+'.inknote',stale=[e.side,e.file].filter(p=>p&&!samePath(p,side)&&ix.has(p)).concat(legacy(d,e,side)),cur=ix.get(side);
-    if(!(cur&&samePath(e.side,side)&&e.local===d.updatedAt&&e.sideStamp===stampOf(cur)&&!stale.length&&e.title===d.title)){
-     const blob=new Blob([JSON.stringify({format:'inknote',version:1,document:structuredClone(d),pdf:null,source:null,sourceFile:baseOfPath(src),sourceBytes:e.srcSize})],{type:'application/json'});
-     const entry=await writeExchangeFile(side,blob,stale);taken.add(side.toLowerCase());Object.assign(e,{side,sideStamp:stampOf(entry),local:d.updatedAt});delete e.file;delete e.fileStamp;c.written++;
-    }
-    e.title=d.title;
-   }else{
-    const target=noteName(d),cur=ix.get(target),stale=[e.file,e.side].filter(p=>p&&!samePath(p,target)&&ix.has(p)).concat(legacy(d,e,target));
-    if(pending(e.file,e.fileStamp))continue;
-    if(cur&&samePath(e.file,target)&&e.local===d.updatedAt&&e.fileStamp===stampOf(cur)&&!stale.length){e.title=d.title;continue;}
-    const blob=new Blob([JSON.stringify({format:'inknote',version:1,document:structuredClone(d),pdf:null,source:null})],{type:'application/json'});
-    const entry=await writeExchangeFile(target,blob,stale);taken.add(target.toLowerCase());Object.assign(e,{file:target,fileStamp:stampOf(entry),local:d.updatedAt,title:d.title});delete e.side;delete e.sideStamp;c.written++;
-   }
-  }catch(err){c.failed++;c.errors.push(d.title+'：'+err.message);}
- }
- // notes deleted in 墨页: their files go to the Recycle Bin
- for(const [id,e] of Object.entries(st.map)){
-  if(!e.deleted||e.removed)continue;
-  if(S.docs.some(d=>d.id===id)){delete e.deleted;continue;}
-  const names=[e.file,e.side,e.src].filter(p=>ix.has(p)).map(p=>ix.get(p).name);
-  for(const f of scan.files)if(!f.folder&&isNoteFile(f.name)&&ofNote(f.name,id)&&!names.includes(f.name))names.push(f.name);
-  if(names.length){const r=await xcall('exchange:remove',{names,trash:true});c.removed+=r.removed;for(const n of r.failed||[]){const f=ix.get(n);if(f)st.ignore[f.name]=stampOf(f);}}
-  e.removed=true;
- }
- // forget notes that are gone for good, and failures of files no longer there
- for(const [id,e] of Object.entries(st.map))if(e.removed&&![e.file,e.side,e.src].some(p=>ix.has(p)))st.map[id]={deleted:true,removed:true};
- for(const k of Object.keys(st.failed))if(!ix.has(k))delete st.failed[k];
- for(const k of Object.keys(st.ignore))if(!ix.has(k))delete st.ignore[k];
- for(const name of [...st.retired].sort((a,b)=>b.length-a.length)){
-  if(await xcall('exchange:prune',{folder:name}).catch(()=>false))st.retired=st.retired.filter(n=>n!==name);
- }
- st.dirs=[...new Set([...scan.folders.filter(n=>!SYSTEM_DIR.test(n)&&!st.retired.includes(n)&&!st.ignoreDirs.some(x=>samePath(x,n))),...S.folders.map(dirOfFolder).filter(Boolean)])];
-}
-// One round: folder → 墨页, then 墨页 → folder. Runs a moment after saving, when 墨页 comes back to the front, when
-// something changes in the folder, at start-up, and from the dialog.
-async function syncLibrary({reason='manual'}={}){
- if(!exchangeDesktop()||closing)return;
- const manual=reason==='manual';
- if(folderBusy||EXCHANGE.busy||importing){EXCHANGE.again=true;if(manual){EXCHANGE.againManual=true;toast('正在同步，请稍候');}return;}
- EXCHANGE.busy=true; // claimed before the first await, so two rounds never interleave
- const c={added:0,updated:0,moved:0,copies:0,folders:0,written:0,removed:0,failed:0,busy:0,gone:0,errors:[]};let started=false,ok=false;
- try{
-  const st=await exchangeState(),status=EXCHANGE.status=await xcall('exchange:status').catch(()=>null);
-  if(!status?.folder||!status.exists){if(manual)toast(status?.folder?'找不到笔记库文件夹，请重新选择':'还没有选择笔记库文件夹',true);return;}
-  if(!manual&&!st.auto&&!['recheck','gone','later'].includes(reason))return;
-  adoptFolder(st,status.folder);if(manual)st.failed={};
-  started=true;EXCHANGE.again=false;EXCHANGE.recheck=false;EXCHANGE.later=false;EXCHANGE.progress='正在同步…';refreshExchangeBadge();
-  await flush();
-  await pullLibrary(st,await xcall('exchange:scan'),c);
-  // Files still being copied or moved: writing now could put back what is only moving. The next round (2 s) writes.
-  if(!EXCHANGE.recheck)await pushLibrary(st,await xcall('exchange:scan'),c);
-  st.lastSync=Date.now();if(c.added||c.updated||c.copies)st.lastImport=st.lastSync;if(c.written)st.lastExport=st.lastSync;ok=true;
- }catch(e){if(manual)failure(e);else console.warn('笔记库同步：',e);}
- finally{
-  if(started)await saveExchangeState().catch(()=>{});
-  EXCHANGE.busy=false;EXCHANGE.progress='';
-  if(c.added||c.updated||c.moved||c.copies||c.folders||c.gone){if(!S.active)renderLibrary();else refreshTitle();}
-  refreshExchangeBadge();
-  // Files still settling win over a plain repeat (a repeat does nothing while automatic sync is off; a recheck does).
-  let next=null;
-  if(started)next=EXCHANGE.recheck?'recheck':EXCHANGE.again?(EXCHANGE.againManual?'manual':'again'):null;
-  if(started&&!next&&EXCHANGE.later)next='later';
-  else if(EXCHANGE.againManual)next='manual';
-  if(!started)EXCHANGE.again=false;
-  EXCHANGE.againManual=false;if(next)scheduleSync(next,next==='recheck'?2000:next==='later'?16000:1200);
- }
- if(!started)return;
- const parts=[c.added&&`导入 ${c.added} 个`,c.updated&&`更新 ${c.updated} 本`,c.moved&&`${c.moved} 本跟着文件移动或改名`,c.copies&&`${c.copies} 本两边都改过，另存为「…（导入版本）」`,c.folders&&'侧边栏文件夹已更新',c.busy&&`${c.busy} 本正在打开，关闭后再更新`].filter(Boolean);
- // the same problem (a file locked by another program, say) is reported once every ten minutes, not after every save
- const errors=c.errors.filter(m=>manual||Date.now()-(EXCHANGE.shown.get(m)||0)>600000);for(const m of errors)EXCHANGE.shown.set(m,Date.now());
- if(errors.length)toast('笔记库文件夹：'+errors.slice(0,2).join('；')+(errors.length>2?` 等 ${errors.length} 个问题`:''),true);
- if(parts.length)toast('笔记库文件夹：'+parts.join('，'));
- else if(manual&&ok&&!EXCHANGE.recheck)toast(c.written||c.removed?`已同步：写入 ${c.written} 个文件`+(c.removed?`，${c.removed} 个移到回收站`:''):'笔记库文件夹已是最新');
- if(c.gone){if(!S.active&&!modal.open)goneDialog();else toast(`笔记库文件夹里删除了 ${c.gone} 个文件，回到主页后处理`);}
-}
-function goneDialog(){
- const st=EXCHANGE.state;if(!st?.gone?.length)return;
- dialog('文件夹里删除了一些文件',`<p class="help-note">下面 ${st.gone.length} 本笔记对应的文件已经不在笔记库文件夹里了。墨页还保留着它们。</p><ul class="gone-list">${st.gone.slice(0,50).map(g=>`<li><strong>${E(g.title)}</strong><small>${E(g.path)}</small></li>`).join('')}${st.gone.length>50?`<li><small>…以及另外 ${st.gone.length-50} 本</small></li>`:''}</ul>
-  <div class="menu-choices"><button type="button" id="gone-keep">${icon('refresh')}<span>保留，并把文件放回文件夹<small>墨页里的笔记不变，文件会重新写回去</small></span></button><button type="button" id="gone-delete">${icon('trash')}<span>在墨页中也删除<small>这些笔记会从墨页移除，无法撤销</small></span></button></div>`,{size:'mid'});
- $('#gone-keep').onclick=()=>run(async()=>{closeModal();await resolveGone(true);});
- $('#gone-delete').onclick=()=>run(async()=>{closeModal();await resolveGone(false);});
-}
-async function resolveGone(keep){
- const st=await exchangeState(),open=new Set([S.active,S.split?.id].filter(Boolean)),todo=st.gone.filter(g=>keep||!open.has(g.id));
- st.gone=st.gone.filter(g=>!todo.includes(g));let n=0;
- if(keep){
-  for(const g of todo){const e=st.map[g.id];if(e)for(const k of ['file','fileStamp','src','srcStamp','srcSize'])delete e[k];const d=S.docs.find(x=>x.id===g.id);if(d?.folder&&!S.folders.includes(d.folder))S.folders.push(d.folder);}
-  await store.setSetting('folders',S.folders);
- }else{
-  await flush();
-  for(const g of todo){if(!S.docs.some(d=>d.id===g.id))continue;await store.remove(g.id);S.docs=S.docs.filter(x=>x.id!==g.id);S.tabs=S.tabs.filter(x=>x!==g.id);history.delete(g.id);const e=st.map[g.id];if(e)e.deleted=true;n++;}
- }
- await saveExchangeState();if(!S.active)renderLibrary();
- toast(keep?`已保留 ${todo.length} 本笔记，文件会放回文件夹`:`已删除 ${n} 本笔记`+(st.gone.length?`，${st.gone.length} 本正在打开，先保留`:''));
- await syncLibrary({reason:'gone'});
-}
-// Picking the folder. A folder that already holds other things (Documents, say) is not taken over silently.
-async function chooseLibraryFolder(){
- const s=EXCHANGE.status=await xcall('exchange:choose');refreshExchangeBadge();if(!s?.folder)return;
- const st=await exchangeState();if(st.folder===s.folder){await syncLibrary({reason:'manual'});return;}
- adoptFolder(st,s.folder);await saveExchangeState();
- const scan=await xcall('exchange:scan'),dirs=scan.folders.filter(n=>!SYSTEM_DIR.test(n));
- const notes=new Set(scan.files.filter(f=>isNoteFile(f.name)).map(f=>dirOfPath(f.name).toLowerCase()));
- const foreign=dirs.filter(n=>!S.folders.some(f=>samePath(dirOfFolder(f),n))&&!notes.has(n.toLowerCase()));
- const ix=scanIndex(scan),sources=scan.files.filter(f=>!isNoteFile(f.name)&&!ix.has(f.name+'.inknote'));
- if(!foreign.length&&!sources.length){toast('笔记库文件夹已设为 '+s.folder);await syncLibrary({reason:'manual'});return;}
- // Until the user answers, nothing that was already there is imported.
- for(const f of sources)st.ignore[f.name]=stampOf(f);st.ignoreDirs=foreign;await saveExchangeState();
- dialog('这个文件夹里已经有东西了',`<p class="help-note">「${E(s.folder)}」里有 ${foreign.length} 个子文件夹、${sources.length} 个 PDF / 电子书${sources.length?'（共 '+sizeText(sources.reduce((n,f)=>n+f.size,0))+'）':''}。笔记库文件夹里的子文件夹会变成侧边栏的文件夹，PDF 和电子书会导入墨页。</p>
-  <div class="menu-choices"><button type="button" id="lib-sub">${icon('folder-open')}<span>在里面新建「墨页笔记库」文件夹（推荐）<small>已有的东西保持原样，墨页只用这个新文件夹</small></span></button>
-  <button type="button" id="lib-all">${icon('download')}<span>就用这个文件夹，导入里面的东西<small>子文件夹变成侧边栏文件夹，PDF / 电子书导入墨页</small></span></button>
-  <button type="button" id="lib-skip">${icon('check')}<span>就用这个文件夹，但不导入已有的东西<small>只放进墨页的笔记；以后新复制进来的文件才会导入</small></span></button></div>`,{size:'mid'});
- $('#lib-sub').onclick=()=>run(async()=>{closeModal();EXCHANGE.status=await xcall('exchange:use-sub',{folder:'墨页笔记库'});adoptFolder(st,EXCHANGE.status.folder);await saveExchangeState();toast('笔记库文件夹已设为 '+EXCHANGE.status.folder);await syncLibrary({reason:'manual'});});
- $('#lib-all').onclick=()=>run(async()=>{closeModal();st.ignore={};st.ignoreDirs=[];await saveExchangeState();await syncLibrary({reason:'manual'});});
- $('#lib-skip').onclick=()=>run(async()=>{closeModal();await syncLibrary({reason:'manual'});});
-}
-// Browser (no desktop app): one ZIP with every note, and import from picked files.
-async function exportAll(){
- if(EXCHANGE.busy){toast('正在处理，请稍候');return;}
- const st=await exchangeState();finishText();await flush();const notes=S.docs.filter(mirrored);
- EXCHANGE.busy=true;
- try{toast(`正在打包 ${notes.length} 本笔记…`);const entries=[];for(const d of notes)entries.push({name:filename(d.title).slice(0,80)+'-'+shortId(d.id)+'.inknote',data:new Uint8Array(await (await backupBlob(d)).arrayBuffer())});
-  for(const d of notes)st.map[d.id]={...st.map[d.id],local:d.updatedAt};st.lastExport=Date.now();
-  if(await download(await writeZip(entries),'墨页全部笔记-'+new Date().toISOString().slice(0,10)+'.zip','application/zip')){await saveExchangeState();toast(`已导出 ${entries.length} 本笔记`);}
- }finally{EXCHANGE.busy=false;refreshExchangeBadge();}
-}
-// sources: [{name, blob:()=>Promise<Blob>}] the user picked (.inknote files, or a ZIP of them).
-async function mergeImport(sources,{explicit=false}={}){
- if(folderBusy||EXCHANGE.busy||importing){toast('正在处理，请稍候');return;}
- const st=await exchangeState();finishText();await flush();EXCHANGE.busy=true;
- const open=new Set([S.active,S.split?.id].filter(Boolean)),c={added:0,updated:0,same:0,older:0,copies:0,deleted:0,busy:0,failed:0};
- const expand=async s=>{const blob=await s.blob();if(!await isZip(blob))return [{name:s.name,blob}];const z=await readZip(blob);if(z.has('inknote.json'))return [{name:s.name,blob}];
-  const out=[];for(const [n,entry] of z)if(/\.inknote$/i.test(n)&&!n.split('/').pop().startsWith('.'))out.push({name:n.split('/').pop(),entry});return out;};
- try{
-  if(sources.length)toast(`正在导入 ${sources.length} 个文件…`);
-  for(const s of sources){
-   let items;try{items=await expand(s);}catch(e){c.failed++;failure(new Error(`${s.name}：${e.message}`));continue;}
-   for(const it of items){
-    try{
-     const file=it.blob||new Blob([await readEntry(it.entry)]);if(file.size>1024*1024*1024)throw new Error('文件超过 1 GB。');
-     const {data,source}=await readBackup(file);const raw=data?.document;if(data?.format!=='inknote'||!raw)throw new Error('不是有效的 InkNote 备份文件。');
-     const id=typeof raw.id==='string'&&/^[\w-]{8,64}$/.test(raw.id)?raw.id:null;
-     if(!id){await importBackup(null,{data,source});c.added++;continue;}
-     const e=st.map[id],local=S.docs.find(d=>d.id===id),fUpd=Number.isFinite(raw.updatedAt)?raw.updatedAt:0;
-     if(e?.deleted&&!local&&!explicit){c.deleted++;continue;}
-     if(!local){await importBackup(null,{data,source,keepId:true});if(e?.deleted)delete e.deleted;c.added++;continue;}
-     if(fUpd===local.updatedAt){c.same++;continue;}
-     if(fUpd<local.updatedAt){c.older++;continue;}
-     if(open.has(id)){c.busy++;continue;}
-     if(!e||e.local!==local.updatedAt){raw.title=String(raw.title||'').slice(0,140)+'（导入版本）';await importBackup(null,{data,source});c.copies++;continue;}
-     await importBackup(null,{data,source,keepId:true,keepBinary:!source});c.updated++;
-    }catch(err){c.failed++;failure(new Error(`${it.name}：${err.message}`));}
-   }
-  }
-  st.lastImport=Date.now();await saveExchangeState();
-  if(!S.active)renderLibrary();else refreshTitle();
-  const parts=[c.added&&`新增 ${c.added} 本`,c.updated&&`更新 ${c.updated} 本`,c.copies&&`${c.copies} 本两边都改过，另存为「…（导入版本）」`,(c.same+c.older)&&`${c.same+c.older} 本本机已是最新`,c.deleted&&`跳过 ${c.deleted} 本你在本机删除过的笔记`,c.busy&&`${c.busy} 本正在打开，关闭后再导入一次`,c.failed&&`${c.failed} 个文件失败`].filter(Boolean);
-  toast(parts.length?'导入完成：'+parts.join('，'):'没有找到墨页笔记（.inknote）');
- }finally{EXCHANGE.busy=false;refreshExchangeBadge();scheduleSync('import',1500);}
-}
-async function exchangeDialog(){
- if(!exchangeDesktop()){
-  dialog('导入导出',`<div class="menu-choices"><button type="button" id="x-export">${icon('download')}<span>一键导出全部笔记<small>${NATIVE?'打包成一个 .zip 文件，保存到「文档 › 墨页」':'打包成一个 .zip 文件下载'}</small></span></button><button type="button" id="x-pick">${icon('file')}<span>选择文件导入…<small>选一个或多个 .inknote 文件，或导出的 .zip 压缩包</small></span></button></div>${NATIVE?'<p class="help-note">导出的 .zip 可以发送到电脑或新手机，再用「选择文件导入」恢复。<strong>卸载墨页会删除手机上的笔记</strong>，卸载之前请先导出。</p>':'<p class="help-note">在桌面版里可以设置「笔记库文件夹」：笔记以普通文件放在你选的文件夹里，复制进去的 PDF、电子书会自动导入。</p>'}`);
-  $('#x-export').onclick=()=>run(async()=>{closeModal();await exportAll();});$('#x-pick').onclick=()=>{closeModal();$('#merge-input').click();};return;
- }
- const st=await exchangeState();EXCHANGE.status=await xcall('exchange:status').catch(()=>null);
- const f=EXCHANGE.status?.folder,missing=!!f&&!EXCHANGE.status.exists,ready=!!f&&!missing;
- dialog('笔记库文件夹',`<div class="exchange-folder">${icon('folder')}<div><strong>${f?E(f):'还没有选择文件夹'}</strong><small>${missing?'<span class="exchange-error">找不到这个文件夹（可能被移动、改名，或 U 盘没有插上）。插上后会自动恢复，也可以重新选择。</span>':f?'上次同步：'+E(st.lastSync?ago(st.lastSync):'还没有'):'选好以后，墨页会把全部笔记以普通文件放进去，并和侧边栏保持一致'}</small></div></div>
-  ${st.gone.length?`<button type="button" class="exchange-alert" id="x-gone">${icon('info')}<span>${st.gone.length} 个文件已从文件夹删除 · 点这里处理</span></button>`:''}
-  ${ready?`<label class="switch setting-switch exchange-auto"><input type="checkbox" id="x-auto" role="switch" ${st.auto?'checked':''}><span class="switch-track" aria-hidden="true"></span><span class="switch-label"><strong>自动同步</strong><small>保存笔记后、切回墨页时、文件夹里有变化时自动同步</small></span></label>`:''}
-  <div class="menu-choices">${ready?`<button type="button" id="x-sync">${icon('sync')}<span>立即同步<small>导入文件夹里新增或改过的文件，并把墨页里的改动写进去</small></span></button><button type="button" id="x-open">${icon('folder-open')}<span>在资源管理器中打开<small>可以直接把 PDF、电子书或整个文件夹复制进去</small></span></button>`:''}
-  <button type="button" id="x-choose">${icon('folder')}<span>${f?'更换文件夹':'选择笔记库文件夹'}<small>可以选网盘的同步文件夹（OneDrive、百度网盘等），或 U 盘里的文件夹</small></span></button>
-  <button type="button" id="x-pick">${icon('file')}<span>从文件导入…<small>选一个或多个 .inknote 文件，或导出的 .zip 压缩包</small></span></button></div>
-  <details class="exchange-help"><summary>文件夹里是什么样子？</summary><ul>
-   <li>每个子文件夹对应侧边栏的一个文件夹，直接放在最外面的是「我的文档」。新建子文件夹，侧边栏里就会多一个文件夹。</li>
-   <li>导入的 PDF、电子书就是原来的文件；旁边同名的「….pdf.inknote」保存你的批注，两个放在一起。</li>
-   <li>手写笔记、帖子保存为「标题-编号.inknote」。</li>
-   <li>把 PDF、电子书复制到某个子文件夹里，就会导入到侧边栏对应的文件夹。在子文件夹之间移动文件，笔记也跟着移动。</li>
-   <li>在墨页里重命名、移动笔记，文件也会跟着改；在墨页里删除笔记，对应的文件移到回收站。</li>
-   <li>在文件夹里删除了文件，墨页会先问你要不要也删掉笔记。</li>
-   <li>换电脑：两台电脑选同一个网盘同步文件夹；或者把整个文件夹复制过去，在新电脑上选它。</li></ul></details>`,{size:'mid'});
- $('#x-choose').onclick=()=>run(async()=>{closeModal();await chooseLibraryFolder();});
- $('#x-pick').onclick=()=>{closeModal();$('#merge-input').click();};
- if($('#x-sync'))$('#x-sync').onclick=()=>run(async()=>{closeModal();await syncLibrary({reason:'manual'});});
- if($('#x-open'))$('#x-open').onclick=()=>run(()=>xcall('exchange:open'));
- if($('#x-gone'))$('#x-gone').onclick=()=>goneDialog();
- if($('#x-auto'))$('#x-auto').onchange=e=>run(async()=>{st.auto=e.target.checked;await saveExchangeState();refreshExchangeBadge();if(st.auto)scheduleSync('auto',300);});
-}
-// Keep the folder up to date: after saves (store.save covers renames and moves too), on focus, on folder changes.
-function startLibrarySync(){
- if(!exchangeDesktop())return;
- const save0=store.save;store.save=async d=>{const r=await save0(d);if(!EXCHANGE.busy)scheduleSync('save',3000);else EXCHANGE.again=true;return r;};
- window.desktop.onExchangeChange?.(()=>scheduleSync('watch',700));
- window.addEventListener('focus',()=>scheduleSync('focus',600));
- scheduleSync('startup',1500);
-}
-window.__inknoteLibrary=()=>({busy:EXCHANGE.busy,scheduled:!!EXCHANGE.scheduled,lastSync:EXCHANGE.state?.lastSync||0,gone:(EXCHANGE.state?.gone||[]).map(g=>g.id),folder:EXCHANGE.status?.folder||null,map:EXCHANGE.state?.map||{}}); // for diagnostics and tests
 // ---------- Plugins (host side) ----------
 // Canvases, posts and reading are plugins (app/plugins/<id>/, plus user-installed ones in the app data folder).
 // The page editor calls the active note's page extension at a few fixed points: mount → pageShown → changed → unmount,
@@ -2346,7 +1874,7 @@ function extCall(name){const d=S.active?doc():null,p=d?page():null;if(!p||d.kind
 function extUnmount(){const m=mountedExt;mountedExt=null;if(m?.unmount){try{m.unmount();}catch(e){console.error('plugin unmount',e);}}}
 function displayAnns(q,d=doc()){const ext=P.pageExtension(d);if(ext?.displayAnnotations&&q.ext?.[ext.key]){try{const list=ext.displayAnnotations(q);if(Array.isArray(list))return list;}catch(e){console.error('plugin displayAnnotations',e);}}return q.annotations;}
 function unsupportedFile(name){return '无法读取此文件格式 '+name;}
-function refreshAccept(){const input=$('#file-input');if(!input)return;if(NATIVE){input.removeAttribute('accept');return;}const exts=new Set(['inknote','xnote','xcanvas']);for(const i of P.importers())for(const e of i.extensions)exts.add(e);input.accept=[...exts].map(e=>'.'+e).join(',');}
+function refreshAccept(){const input=$('#file-input');if(!input)return;if(NATIVE){input.removeAttribute('accept');return;}const exts=new Set(['inknote','xnote','xcanvas','zip']);for(const i of P.importers())for(const e of i.extensions)exts.add(e);input.accept=[...exts].map(e=>'.'+e).join(',');}
 function copyText(text){const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();return ok;}
 function pluginMenu(title,items,{subtitle=''}={}){
  dialog(title,`<div class="menu-choices">${items.map((it,i)=>it.separator?'<div class="menu-sep"></div>':`<button type="button" data-menu-item="${i}" class="${it.danger?'danger':''}" ${it.disabled?'disabled':''}>${icon(it.icon||'chevron')}<span>${E(it.label)}${it.sub?`<small>${E(it.sub)}</small>`:''}</span></button>`).join('')}</div>`,{subtitle});
@@ -2389,22 +1917,19 @@ let folderBusy=false;
 const currentFolder=()=>S.view.startsWith('folder:')?S.view.slice(7):'';
 const folderView=p=>p?'folder:'+p:'all';
 async function changeFolder(source,parent,name){
- if(folderBusy||EXCHANGE.busy){toast('正在同步，请稍后重试');return;}
+ if(folderBusy)return;
  folderBusy=true;
  try{
   await flush();
-  const state=await exchangeState();
   const target=name===null?null:destination(S.folders,parent,name,source);
   const {folders,map}=source?relocate(S.folders,source,target):{folders:[...S.folders,target],map:x=>x};
   const edits=S.docs.filter(d=>map(d.folder)!==d.folder).map(d=>({...d,folder:map(d.folder)}));
-  const active=new Set(folders.map(f=>dirOfFolder(f).toLowerCase()));
-  const retired=state.folder?[...new Set([...state.retired,...S.folders.map(dirOfFolder)])].filter(n=>!active.has(n.toLowerCase())):[];
-  await saveFolders(folders,edits,{...state,retired});
+  await saveFolders(folders,edits);
   for(const d of edits)S.docs.find(old=>old.id===d.id).folder=d.folder;
-  S.folders=folders;state.retired=retired;
+  S.folders=folders;
   S.view=folderView(source?map(currentFolder()):target);
   S.folded.clear();S.query='';if(modal.open)closeModal();renderLibrary();
- }finally{folderBusy=false;scheduleSync('folders',600);}
+ }finally{folderBusy=false;}
 }
 async function addFolder(parent){
  const n=await ask('新建文件夹','位置 · '+(parent||'我的文档'),'',{ok:'创建'});
@@ -2421,7 +1946,7 @@ function folderMenu(path){
 }
 const cloud=cloudPanel({
  dialog,store,flush,docs:()=>S.docs.slice(),refresh:()=>{if(!S.active)renderLibrary();},
- locked:(id,mode)=>S.split||EXCHANGE.busy||pending.has(id)||!S.docs.some(d=>d.id===id)||(S.active===id&&(mode==='download'||!!gesture||!!S.editingText)),
+ locked:(id,mode)=>S.split||folderBusy||pending.has(id)||!S.docs.some(d=>d.id===id)||(S.active===id&&(mode==='download'||!!gesture||!!S.editingText)),
  install:async(file,target)=>{
   const raw=file.data.document,old=S.docs.find(d=>d.id===target);
   raw.id=old?.id||uid();raw.updatedAt=Date.now();raw.folder=old?.folder||'';
@@ -2452,13 +1977,12 @@ const handlers={
  'undo':()=>undo(),'redo':()=>undo(true),'page':b=>goPage(+b.dataset.index),
  'prev':()=>goPage(S.page-1),'next':()=>goPage(S.page+1),'zoom-in':()=>changeZoom(.1),'zoom-out':()=>changeZoom(-.1),'fit':fit,
  'jump':async()=>{const n=await ask('跳到页面',`页码（1–${doc().pages.length}）`,String(S.page+1),{type:'number',ok:'前往'});if(n&&Number.isInteger(+n)&&+n>=1&&+n<=doc().pages.length)await goPage(+n-1);else if(n)toast('请输入有效页码',true);},
- 'split':splitChooser,'exchange':()=>exchangeDialog(),'scroll-mode':()=>setScrollMode(S.scrollMode==='single'?'continuous':'single'),'split-swap':()=>host()?.swapSplit(),'eraser-mode':b=>{S.eraserMode=b.dataset.value;run(()=>store.setSetting('eraserMode',S.eraserMode));refreshTools();},'sel-copy':()=>copySelection(),'sel-cut':()=>copySelection(true),'sel-dup':()=>{if(copySelection(false,true))pasteClipboard();},'sel-paste':()=>pasteClipboard(),'sel-delete':deleteSelection,
+ 'split':splitChooser,'scroll-mode':()=>setScrollMode(S.scrollMode==='single'?'continuous':'single'),'split-swap':()=>host()?.swapSplit(),'eraser-mode':b=>{S.eraserMode=b.dataset.value;run(()=>store.setSetting('eraserMode',S.eraserMode));refreshTools();},'sel-copy':()=>copySelection(),'sel-cut':()=>copySelection(true),'sel-dup':()=>{if(copySelection(false,true))pasteClipboard();},'sel-paste':()=>pasteClipboard(),'sel-delete':deleteSelection,
  'date':insertDate,'comments':toggleComments,'comment-image-add':()=>$('#comment-image-input').click(),'comment-image-open':b=>openCommentImage(b.dataset.commentId,+b.dataset.index),'comment-draft-image-open':b=>openDraftImage(+b.dataset.index),'comment-draft-image-remove':b=>{S.commentDraft?.images.splice(+b.dataset.index,1);renderComments();},'comment-submit':submitComment,'comment-reply':b=>beginReply(b.dataset.id),'comment-collapse':b=>collapseThread(b.dataset.id),'comment-focus':b=>focusDiscussionComment(b.dataset.id),'comment-locate':b=>locateComment(b.dataset.id),'comment-edit':b=>editCommentDialog(b.dataset.id),'comment-delete':b=>deleteCommentDialog(b.dataset.id),'comment-cancel':()=>{S.commentDraft=null;renderComments();},'add-page':()=>addPage(),'editor-menu':editorMenu,'export':exportDialog,'find':toggleFind,'find-next':()=>findNext(1),'find-prev':()=>findNext(-1)
 };
 app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b&&!b.disabled){e.stopPropagation();run(()=>handlers[b.dataset.action]?.(b));}});
 app.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-action]:not(button)')){e.preventDefault();const b=e.target;run(()=>handlers[b.dataset.action]?.(b));}});
 $('#file-input').onchange=e=>run(()=>importFiles([...e.target.files]));
-$('#merge-input').onchange=e=>{const files=[...e.target.files];e.target.value='';run(()=>mergeImport(files.map(f=>({name:f.name,blob:async()=>f})),{explicit:true}));};
 $('#comment-image-input').onchange=e=>run(()=>addCommentImages([...e.target.files]));
 let dragDepth=0;
 function dropIntoPage(){return S.active&&page()&&doc().kind!=='discussion';}
@@ -2541,7 +2065,7 @@ async function init(){
  S.theme=applyTheme(DEFAULT_THEME,themeChanged).theme;themeChanged();
  try{new ResizeObserver(()=>document.body.classList.toggle('narrow-editor',view.clientWidth-(document.body.classList.contains('caption-space')?150:0)<=700)).observe(view);}catch{}
  if(EMBED)return initEmbedded();
- window.__inknoteHost={toolsChanged:st=>applyTools(st),toolState:()=>toolState(),hasToolbar:()=>!!document.querySelector('.toolbar.global'),download:(bytes,name,mime)=>download(bytes,name,mime),closeSplit:()=>run(closeSplit),swapSplit:()=>run(swapSplit),docSaved:id=>{scheduleSync('save',3000);return run(()=>reloadDoc(id));},toast:(m,e)=>toast(m,e)};
+ window.__inknoteHost={toolsChanged:st=>applyTools(st),toolState:()=>toolState(),hasToolbar:()=>!!document.querySelector('.toolbar.global'),download:(bytes,name,mime)=>download(bytes,name,mime),closeSplit:()=>run(closeSplit),swapSplit:()=>run(swapSplit),docSaved:id=>{return run(async()=>{await reloadDoc(id);cloud.schedule();});},toast:(m,e)=>toast(m,e)};
  view.innerHTML='<div class="boot"><img class="brand-logo boot-logo" src="icon.svg" alt="" aria-hidden="true"><p>正在打开墨页…</p></div>';
  try{S.docs=(await store.all()).map(retireLegacy);S.folders=expanded(await store.setting('folders')||[],S.docs);S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
   await loadPlugins();
@@ -2552,7 +2076,7 @@ async function init(){
   }
   renderLibrary();
   if(NATIVE)await startNative();
-  if(window.desktop){document.body.classList.add('desktop');$('#windowbar').hidden=false;document.querySelectorAll('[data-window]').forEach(b=>b.onclick=()=>window.desktop.windowAction(b.dataset.window));startLibrarySync();void cloud.start();window.desktop.onBeforeClose(async()=>{try{finishText();await flush();if(S.split)await closeSplit({reload:false});closing=true;window.desktop.closeReady(true);}catch(e){failure(e);window.desktop.closeReady(false);}});}
+  if(window.desktop){document.body.classList.add('desktop');$('#windowbar').hidden=false;document.querySelectorAll('[data-window]').forEach(b=>b.onclick=()=>window.desktop.windowAction(b.dataset.window));void cloud.start();window.desktop.onBeforeClose(async()=>{try{finishText();await flush();if(S.split)await closeSplit({reload:false});closing=true;window.desktop.closeReady(true);}catch(e){failure(e);window.desktop.closeReady(false);}});}
  }catch(e){window.desktop?.reportStartupError(e?.message||String(e));view.innerHTML=`<div class="boot boot-error"><img class="brand-logo boot-logo" src="icon.svg" alt="" aria-hidden="true"><h3>暂时无法打开本机笔记</h3><p>${E(e.message)}</p><p>请关闭后重新打开墨页。如仍无法启动，请保留错误信息和笔记数据。</p></div>`;failure(e);}
 }
 run(init);

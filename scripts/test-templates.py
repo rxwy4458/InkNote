@@ -19,7 +19,12 @@ with sync_playwright() as pw:
  def start():
   p.goto('http://127.0.0.1:43877');p.wait_for_timeout(500)
  try:
-  start();shot('home')
+  start()
+  assert p.locator('[data-action=exchange], #exchange-status').count()==0
+  assert p.locator('[data-action=cloud]').count()==1
+  assert '笔记库文件夹' not in p.locator('body').inner_text()
+  assert p.evaluate("typeof window.__inknoteLibrary === 'undefined'")
+  shot('home')
   assert p.locator('.gx-logo img').first.evaluate('async img=>{await img.decode();return img.naturalWidth===256}')
   p.locator('#file-input').set_input_files({'name':'Reader.txt','mimeType':'text/plain','buffer':(('文字选择测试 Hello world. '*5+'\n\n')*120).encode()})
   p.context.grant_permissions(['clipboard-read','clipboard-write'])
@@ -168,6 +173,9 @@ with sync_playwright() as pw:
   shot('dark');act('theme');click('[data-theme-mode=light]');p.keyboard.press('Escape')
   act('settings');p.wait_for_selector('#settings-theme');assert p.locator('#settings-plugins').count()==0
   assert '模板管理' not in p.locator('#modal-content').inner_text()
+  assert '笔记库文件夹' not in p.locator('#modal-content').inner_text()
+  assert not p.locator('#settings-exchange').count()
+  p.wait_for_timeout(400);shot('preferences')
   click('#settings-cloud');p.wait_for_selector('#cloud-auth')
   assert p.locator('#cloud-folder').input_value()=='InkNote'
   p.wait_for_timeout(500);shot('baidu-login')
@@ -385,6 +393,8 @@ with sync_playwright() as pw:
     }};
   }""")
   cloud.goto('http://127.0.0.1:43877')
+  cloud.wait_for_selector('.gx-new')
+  assert not cloud.locator('[data-action=exchange]').count()
   cloud.click('.gx-new')
   cloud.click('[data-create=quick]')
   cloud.wait_for_selector('#ink-canvas')
@@ -416,3 +426,4 @@ with sync_playwright() as pw:
   print('UI PASS')
  finally:
   print(errors);shot('last');b.close()
+

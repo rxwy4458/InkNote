@@ -1,4 +1,4 @@
-name: InkNote Android 1.2.2 • Windows 1.2.1
+name: InkNote Android 1.2.2 • Windows 1.2.2
 on:
   push:
     branches: [main, feature/inknote-121]
@@ -27,8 +27,8 @@ jobs:
       - name: Validate source and compile release
         working-directory: android
         run: |
-          test "$(cat ../VERSION)" = 1.2.1
-          test "$(node -p 'require("../package.json").version')" = 1.2.1
+          test "$(cat ../VERSION)" = 1.2.2
+          test "$(node -p 'require("../package.json").version')" = 1.2.2
           if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
           fi
