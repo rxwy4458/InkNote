@@ -35,19 +35,12 @@ class StudyPageTest {
         assertEquals(listOf(root, extra), PageDiscussion.remove(posts, "reply"))
     }
 
-    @Test fun freePaperExtendsIndependentlyAndSavesDateAndGuides() {
+    @Test fun legacyPaperKeepsItsFixedDimensionsAndGuides() {
         val doc = Document.blank()
         val page = doc.pages.single()
         val paper = ScrollPaper(started = 1797000000000L, free = true, spacingMm = 0, margin = false)
-        val right = requireNotNull(paper.nextSize(page.width, page.height, Rect(500.0, 0.0, 800.0, 300.0), doc.dpi))
-        assertTrue(right.first > page.width)
-        assertEquals(page.height, right.second, .001)
-        assertNull(paper.nextSize(right.first, right.second, Rect(500.0, 0.0, 800.0, 300.0), doc.dpi))
-        val down = requireNotNull(paper.nextSize(right.first, right.second, Rect(0.0, page.height-400, 800.0, 400.0), doc.dpi))
-        assertEquals(right.first, down.first, .001)
-        assertTrue(down.second > page.height)
-        page.width = down.first
-        page.height = down.second
+        page.width *= 2
+        page.height *= 3
         page.scrollPaper = paper.copy(spacingMm = 6, started = paper.started + 86400000L)
         val codec = DocumentCodec(FakeImageCodec(), FakeTextMeasurer())
         val bytes = ByteArrayOutputStream()
@@ -56,14 +49,6 @@ class StudyPageTest {
         assertEquals(page.scrollPaper, restored.scrollPaper)
         assertEquals(page.width, restored.width, .1)
         assertEquals(page.height, restored.height, .1)
-    }
-
-    @Test fun paperGrowsNearBottomAndLeavesAWholeSheetViewAlone() {
-        val paper = ScrollPaper()
-        val lower = Rect(0.0, 2010.0, 1000.0, 860.0)
-        assertTrue(paper.needsMore(1000.0, 3000.0, lower))
-        assertFalse(paper.copy(extend = false).needsMore(1000.0, 3000.0, lower))
-        assertFalse(paper.needsMore(1000.0, 3000.0, Rect(0.0, -2.0, 1000.0, 3300.0)))
     }
 
     @Test fun saveSnapshotsAndDuplicatedPagesKeepTheirOwnDiscussionAndGuides() {

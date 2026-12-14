@@ -21,7 +21,8 @@ class TemplateKitTest {
         assertTrue(runCatching { TemplatePack.write(List(101) { all.first() }) }.isFailure)
     }
 
-    @Test fun fourRecipesStayIndependentAndRoundTrip() {
+    @Test fun availableRecipesStayIndependentAndRoundTrip() {
+        assertEquals(setOf("a4","infinite","discussion"), Preset.modules.keys)
         for ((_, module) in Preset.modules) {
             val raw = Preset("示例", module, module.defaults).encode()
             val copy = Preset.decode(raw)
@@ -30,30 +31,18 @@ class TemplateKitTest {
             val b = module.create(copy.data, "b", 2000)
             if (a is Created.Note && b is Created.Note) {
                 assertNotSame(a.value.pages.first(), b.value.pages.first())
-                assertEquals(module == FreeModule, a.value.pages.single().scrollPaper?.free == true)
+                assertNull(a.value.pages.single().scrollPaper)
                 assertEquals(module == PostModule, a.value.studyData != null)
             } else assertTrue(a is Created.Plane && b is Created.Plane)
         }
     }
     @Test fun cannotLoadMixedUnknownOrOversizedSettings() {
-        val raw = Preset("Example", FreeModule, FreeModule.defaults).encode()
-        for (bad in listOf(raw.replace("free","discussion"), raw.replace("free","a4"),
-            raw.replace("free","infinite"), raw.replace("free","custom"), raw + "{}", "x".repeat(65537),
-            JSONObject(raw).put("version", 2).toString(), JSONObject(raw).put("settings",FreeModule.defaults.put("spacingMm",0)).toString(),
-            JSONObject(raw).put("settings", FreeModule.defaults.put("width", 123)).toString())) {
+        val raw = Preset("Example", PlaneModule, PlaneModule.defaults).encode()
+        for (bad in listOf(raw.replace("infinite","discussion"), raw.replace("infinite","a4"),
+            raw.replace("infinite","free"), raw.replace("infinite","custom"), raw + "{}", "x".repeat(65537),
+            JSONObject(raw).put("version", 2).toString(), JSONObject(raw).put("settings",PlaneModule.defaults.put("spacingMm",0)).toString(),
+            JSONObject(raw).put("settings", PlaneModule.defaults.put("width", 123)).toString())) {
             assertTrue(runCatching { Preset.decode(bad) }.isFailure)
-        }
-    }
-    @Test fun freePaperSavesEveryPatternWithoutChangingPageStyle() {
-        val codec = DocumentCodec(FakeImageCodec(), FakeTextMeasurer())
-        for (p in PagePattern.entries) {
-            val style = Ruling(p, 13, Rgba(250,246,221), Rgba(4,8,12), true, true)
-            val d = (FreeModule.create(style.json(FreeModule),"page",440L) as Created.Note).value
-            val bytes = ByteArrayOutputStream()
-            codec.write(d,bytes)
-            val back = codec.read(bytes.toByteArray().inputStream())
-            assertEquals(d.pages.single().scrollPaper,back.pages.single().scrollPaper)
-            assertEquals(PageStyle(), back.style)
         }
     }
     @Test fun postStartsWithFreshIdsAndAnUnpublishedDraft() {

@@ -6,7 +6,7 @@ collect() {
     adb logcat -d -s AndroidRuntime:E StudySmoke:E chromium:E >smoke/errors.log || true
     cat smoke/errors.log | tail -70
     adb exec-out screencap -p >smoke/screen.png || true
-    for name in board discussion matrix library launcher gold night solid; do
+    for name in notebook discussion matrix library launcher gold night solid; do
         adb exec-out run-as com.goodnotesx.app.debug cat "files/$name.png" >"smoke/$name.png" || true
     done
 }

@@ -111,7 +111,7 @@ internal fun TemplateCenter(
     if (transfer) TemplateTransfer { transfer = false; revision++ }
     val saved = remember(revision) { store.all.mapNotNull { (id, raw) ->
         runCatching { id to Preset.decode(raw as String) }.getOrNull()
-    }.filter { it.second.module != FreeModule }.sortedBy { it.second.name } }
+    }.sortedBy { it.second.name } }
     var chosen by remember { mutableStateOf(seed ?: Preset("横线笔记", A4Module, A4Module.defaults)) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf("") }
@@ -155,7 +155,7 @@ internal fun TemplateCenter(
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (seed == null) {
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        for (m in Preset.modules.values.filter { it != FreeModule }) TemplateAction(m.title, m == module) { select(Preset(m.title, m, m.defaults)) }
+                        for (m in Preset.modules.values) TemplateAction(m.title, m == module) { select(Preset(m.title, m, m.defaults)) }
                     }
                 } else Text(module.title, color = fg, fontWeight = FontWeight.Bold)
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -177,12 +177,9 @@ internal fun TemplateCenter(
                         chosen = chosen.copy(data = JSONObject(data.toString()).put("starter", it.take(8000)))
                     }
                     Text("只保存提纲和排序。新建后提纲出现在草稿中。", color = fg, fontSize = 13.sp)
-                } else if (module == FreeModule || module == PlaneModule || module == A4Module) {
+                } else if (module == PlaneModule || module == A4Module) {
                     val style = Ruling.read(chosen.data)
                     RulingControls(module, style) { chosen = chosen.copy(data = it.json(module)) }
-                    if (module == FreeModule) PanelCheck("新建时显示日期和时间", style.stamp) {
-                        chosen = chosen.copy(data = style.copy(stamp = it).json(module))
-                    }
                 } else {
                     Text(chosen.data.toString(2), color = fg)
                 }

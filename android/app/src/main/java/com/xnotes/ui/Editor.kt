@@ -57,7 +57,6 @@ import com.xnotes.core.model.PageShape
 import com.xnotes.core.model.PageTurn
 import com.xnotes.core.model.PageSizeChoice
 import com.xnotes.core.model.PagePattern
-import com.xnotes.core.model.ScrollPaper
 import com.xnotes.core.model.PagePost
 import com.xnotes.core.model.PageSize
 import com.xnotes.core.model.PageStyle
@@ -1948,16 +1947,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         // Whatever is added while this note records takes the recording's moment.
         history.onPush = { command -> AudioRecording.stamp(this, command.added()) }
         controller.onLinkTap = onLinkTap@{ pageIndex, pageLocal ->
-            val sheet = pageAt(pageIndex)
-            val paper = sheet?.scrollPaper
-            if (!readOnly && sheet != null && paper?.stamp == true) {
-                val mm = state.document.dpi / 25.4
-                val x = if (paper.margin) 19.0 else 10.0
-                if (pageLocal.y / mm in 18.0..31.0 && pageLocal.x / mm in x..(x + 98.0)) {
-                    editPaperTime(sheet)
-                    return@onLinkTap true
-                }
-            }
             flowLinkAt(pageIndex, pageLocal)?.let {
                 openUrl(it)
                 return@onLinkTap true
@@ -2698,7 +2687,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    // The page grows horizontally for ink. Body paragraphs retain their original measure.
+    // Preserve the original text measure on fixed sheets imported from older versions.
     private fun bodyBox(page: Page, dpi: Int): PageBox {
         val sheet = page.scrollPaper
         val width = if (sheet?.free == true)
@@ -3508,66 +3497,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         sessionLoaded = true
     }
 
-    private var growing: Page? = null
-
-    /** Defer geometry changes until the current scroll/paint callback has finished. */
-    private fun trackScrollPaper() {
-        val page = state.document.pages.lastOrNull() ?: return
-        val paper = page.scrollPaper ?: return
-        if (readOnly || !noteOpen || canvasOpen || growing != null || state.fitHeightActive) return
-        if (state.viewportW <= 0 || state.viewportH <= 0) return
-        fun next() = state.seenOf(page)?.let { paper.nextSize(page.width, page.height, it, state.document.dpi) }
-        if (next() == null) return
-        growing = page
-        view.post {
-            growing = null
-            if (noteOpen && !canvasOpen && !readOnly && page === state.document.pages.lastOrNull() &&
-                page.scrollPaper == paper && !state.fitHeightActive) {
-                next()?.let { (width, height) -> growPaper(page, width, height) }
-            }
-        }
-    }
-
-    fun extendPaper(page: Page) {
-        if (readOnly || page.scrollPaper == null || page !in state.document.pages) return
-        growPaper(page, page.width, page.height + PageSize.mmToPx(297.0, state.document.dpi))
-    }
-
-    private fun growPaper(page: Page, width: Double, height: Double) {
-        page.width = width
-        page.height = height
-        state.invalidatePageGeometry()
-        state.invalidatePage(page)
-        state.invalidateBackground(page)
-        state.relayout()
-        republishFlow(invalidate = true)
-        state.document.dirty = true
-        refreshContent()
-        view.requestRender()
-    }
-
-    fun editPaperTime(page: Page) {
-        val time = java.util.Calendar.getInstance()
-        time.timeInMillis = page.scrollPaper?.started ?: return
-        val ctx = view.context
-        android.app.DatePickerDialog(ctx, { _, year, month, day ->
-            android.app.TimePickerDialog(ctx, { _, hour, minute ->
-                time.set(year, month, day, hour, minute, 0)
-                page.scrollPaper?.let { setScrollPaper(page, it.copy(started = time.timeInMillis, stamp = true)) }
-            }, time.get(java.util.Calendar.HOUR_OF_DAY), time.get(java.util.Calendar.MINUTE), true).show()
-        }, time.get(java.util.Calendar.YEAR), time.get(java.util.Calendar.MONTH), time.get(java.util.Calendar.DAY_OF_MONTH)).show()
-    }
-
-    fun setScrollPaper(page: Page, paper: ScrollPaper?) {
-        if (readOnly || page.pdfPage != null || page.cover || page !in state.document.pages) return
-        page.scrollPaper = paper
-        republishFlow(invalidate = true)
-        state.invalidateBackground(page)
-        state.document.dirty = true
-        refreshContent()
-        view.requestRender()
-    }
-
     fun updatePosts(page: Page, next: List<PagePost>) {
         if (readOnly || page !in state.document.pages || page.posts == next) return
         flowText.flushBurst()
@@ -3592,7 +3521,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             else -> null
         }
         pageIndex = state.currentPageIndex()
-        trackScrollPaper()
         warmVisibleLinks(pageIndex)
         if (controller.isEditingText) editingField = controller.editingField()
         refreshTextBar()
@@ -5459,7 +5387,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             return createNoteFile(treeUri, parentDocId, name) { codec.write(note, it) }
         }
         val module = when (kind) {
-            "board" -> FreeModule
             "discussion" -> PostModule
             else -> error("未知文档类型")
         }
@@ -8135,14 +8062,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         controller.resetGestureState() // drop the outgoing note's fling/elastic so it can't bleed in
         clearPageSelection()
         // Empty 6.3 boards carry no ink or text to convert. Keep populated ones
-        // in their original editor so images and rich text remain lossless.
+        // as read-only archives so images and rich text remain lossless.
         doc.studyData?.takeIf { it.length < 8192 && doc.pages.size == 1 }?.let { raw ->
             val old = runCatching { org.json.JSONObject(raw) }.getOrNull()
             if (old != null && old.optString("kind") == "board" &&
                 (old.optBoolean("init") || (old.optJSONArray("blocks")?.length() == 0 &&
                     old.optJSONArray("ink")?.length() == 0))) {
-                doc.pages.single().scrollPaper = ScrollPaper(started = old.optLong("createdAt", doc.created ?: System.currentTimeMillis()),
-                    free = true, spacingMm = 0, margin = false, stamp = old.optBoolean("stamp", true))
                 doc.studyData = null
             }
         }
@@ -8557,11 +8482,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val at = index.coerceIn(0, pages.size)
         val page = Page(w, h)
         if (ref?.matrix != null) page.matrix = matrixDefaults(appContext)
-        ref?.scrollPaper?.let {
-            page.scrollPaper = it.copy(started = System.currentTimeMillis())
-            page.height = w * 2.828
-            page.style = ref.style
-        }
         controller.clearSelection() // inserting shifts later page indices; drop any stale item selection
         history.push(AddPage(state.document, page, at).also { it.redo() })
         bookmarkVersion++
@@ -8641,8 +8561,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * current scroll position so the user is not yanked to the new page; they can scroll to it.
      */
     fun addPageAtEnd() {
-        val last = state.document.pages.lastOrNull()
-        if (last != null && last.scrollPaper?.extend == true) return extendPaper(last)
         insertBlankPageAt(state.document.pages.size, state.document.pages.lastIndex)
     }
 

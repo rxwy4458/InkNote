@@ -13,7 +13,7 @@ import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.max
 
-/** A continuous sheet lives in the normal page coordinate system. Free sheets grow to the right and down from a stable origin. */
+/** Read-only stationery metadata for legacy fixed pages. */
 data class ScrollPaper(
     val started: Long = System.currentTimeMillis(),
     val spacingMm: Int = 8,
@@ -25,23 +25,6 @@ data class ScrollPaper(
     val ink: Rgba = Rgba(184, 221, 251),
     val paper: Rgba? = null,
 ) {
-    fun nextSize(width: Double, height: Double, visible: Rect, dpi: Int): Pair<Double, Double>? {
-        if (!extend || visible.w <= 0 || visible.h <= 0) return null
-        if (!free) return if (needsMore(width, height, visible))
-            width to (height + max(width * 1.414, PageSize.mmToPx(210.0, dpi))) else null
-        // Reserve writing room before either edge comes into view. Never size one
-        // axis from the other: a long horizontal note must not get taller too.
-        val unit = PageSize.mmToPx(210.0, dpi)
-        fun grow(current: Double, far: Double, span: Double): Double =
-            if (far + span * .25 < current) current else far + max(unit, span)
-        val w = grow(width, visible.right, visible.w)
-        val h = grow(height, visible.bottom, visible.h)
-        return if (w > width || h > height) w to h else null
-    }
-
-    fun needsMore(width: Double, height: Double, visible: Rect): Boolean =
-        extend && visible.top > 0.0 && visible.bottom >= height - width * 0.32
-
     fun paint(r: Renderer, page: Page, dpi: Int, region: Rect, minLine: Double) {
         val mm = dpi / 25.4
         val w = page.width

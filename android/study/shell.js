@@ -98,32 +98,23 @@ function travel(toPast){
 }
 function fresh(kind,title){
  const now=Date.now();
- if(kind==='board')return {kind,title,createdAt:now,blocks:[],ink:[],ruling:'ruled',spacing:28,margin:true,stamp:true,width:0};
  return {kind:'discussion',title,createdAt:now,folder:'',pages:[{...newPage('blank'),comments:[],timeCanvas:true,canvasCreatedAt:now,discussionPost:true,nextFloorNumber:1}]}
 }
-function mount(){main.innerHTML='';if(doc.kind==='discussion')forum();else if(doc.kind==='board')board();else throw Error('无法识别文档类型')}
+function mount(){main.innerHTML='';if(doc.kind==='discussion')forum();else if(doc.kind==='board')archive();else throw Error('无法识别文档类型')}
 function sample(kind){
  if(kind==='discussion'){
  const d=createDiscussion('为什么天空是蓝色的？','物理 · 光学',Date.now()-5400000,'## 从一束白光说起\n日光穿过大气层时，短波光更容易被散射。这种现象叫作 **瑞利散射**。\n\n$$I \\propto \\frac{1}{\\lambda^4}$$\n\n波长从 650 nm 变成 450 nm，散射强度会如何变化？');
  const p=d.pages[0],add=(id,t)=>publishDiscussionDraft(p,discussionDraft(p,id),t,Date.now()-3600000);
  const r=add(p.postId,'蓝光的散射约是红光的 **4.35 倍**。');add(r.id,'代入 $(650/450)^4$，结果确实在 4 和 5 之间。');add(null,'**日落为什么是橙红色？**\n光穿过更长的大气路径，蓝光在到达我们之前就已大量散射。');return d
  }
- const b=fresh(kind,'光的散射 · 课堂手记');
- b.width=980;b.blocks=[{id:uid(),x:96,y:147,w:434,text:'## 瑞利散射\n空气分子比可见光波长小得多。当光照射到它们时，散射光强度与波长的四次方成反比。\\n\\n$$I \\\\propto \\\\frac{1}{\\\\lambda^4}$$'.replaceAll('\\\\','\\').replaceAll('\\n','\n')},{id:uid(),x:595,y:174,w:288,text:'**课后思考**\n\n为什么日落时的天空偏红？\n\n- 光程变长\n- 短波光散射更多',tone:'lemon'}];
- if(innerWidth>=680){
-   b.ink.push({color:'#196ed4',size:2.1,min:186,max:192,pts:[{x:102,y:187,p:.4},{x:158,y:186,p:.5},{x:198,y:189,p:.35}]});
-   b.blocks.push({id:uid(),x:96,y:403,w:486,text:'**小实验**\n向清水中加入几滴牛奶，用手电从侧面照射，分别从侧面和对面观察光的颜色。'})
- }
- if(innerWidth<680){b.width=Math.max(340,innerWidth);b.blocks.forEach((n,i)=>{n.x=36;n.w=b.width-51;n.y=134+i*250})}
- return b
 }
 async function preview(id){
  teardown();teardown=()=>{};undo=[];redo=[];previewId=id;
- const kind=id.includes('board')?'board':'discussion';
+ const kind='discussion';
  let saved;if(db)saved=await new Promise(ok=>{const req=db.transaction('docs').objectStore('docs').get(id);req.onsuccess=()=>ok(req.result);req.onerror=()=>ok(null)});
  if(id!==previewId)return;
  doc=saved||(id.startsWith('new')?fresh(kind,''):sample(kind));
- $('#tabs').innerHTML='<strong>GoodNotesX</strong>'+[['discussion','chat','讨论帖'],['board','note','自由笔记'],['newdiscussion','plus','写帖子'],['newboard','plus','新画布']].map(([a,k,l])=>btn(a,k,l,true)).join('');
+ $('#tabs').innerHTML='<strong>GoodNotesX</strong>'+[['discussion','chat','讨论帖'],['newdiscussion','plus','写帖子']].map(([a,k,l])=>btn(a,k,l,true)).join('');
  $('#tabs [data-act="'+id+'"]').classList.add('on');actions($('#tabs'),a=>preview(a));mount()
 }
 async function boot(){
@@ -131,7 +122,7 @@ async function boot(){
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('textarea,input')){e.preventDefault();travel(!e.shiftKey)}})
  if(native){
    $('#tabs').remove();doc=JSON.parse(native.load());
-   const init=doc.init;if(init)doc=fresh(doc.kind,doc.title);
+   const init=doc.init && doc.kind==="discussion";if(init)doc=fresh(doc.kind,doc.title);
    mount();if(init)persist();return
  }
  try{db=await new Promise((ok,no)=>{let r=indexedDB.open('gnx-study-63',1);r.onupgradeneeded=()=>r.result.createObjectStore('docs');r.onsuccess=()=>ok(r.result);r.onerror=no})}catch{toast('当前浏览器无法保存预览')}

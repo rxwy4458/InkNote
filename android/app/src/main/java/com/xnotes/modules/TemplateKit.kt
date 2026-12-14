@@ -42,7 +42,7 @@ internal data class Preset(val name: String, val module: TemplateModule, val dat
 
     companion object {
         const val LIMIT = 65536
-        private val registered = listOf(A4Module, FreeModule, PlaneModule, PostModule)
+        private val registered = listOf(A4Module, PlaneModule, PostModule)
         val modules = registered.associateBy { it.id }.also { require(it.size == registered.size) }
         fun decode(source: String): Preset {
             require(source.toByteArray().size <= LIMIT) { "模板超过 64 KB" }
@@ -66,15 +66,12 @@ internal data class Ruling(
     val stamp: Boolean = false,
 ) {
     fun asBackground(dpi: Int) = CanvasBackground(pattern, ink, PageSize.mmToPx(spacingMm.toDouble(), dpi), paper, margin)
-    fun onSheet(old: ScrollPaper) = old.copy(pattern = pattern, spacingMm = spacingMm, paper = paper,
-        ink = ink, margin = margin, stamp = stamp)
     fun onPage(dpi: Int) = PageStyle(pageColor = paper, template = pattern.id, patternColor = ink,
         spacing = PageSize.mmToPx(spacingMm.toDouble(), dpi))
     private fun Rgba.hex() = String.format(Locale.ROOT, "#%08X", toArgb())
     fun json(module: TemplateModule) = JSONObject().put("pattern", pattern.id).put("spacingMm", spacingMm)
         .put("paper", paper.hex()).put("ink", ink.hex()).apply {
             if (module != A4Module) put("margin", margin)
-            if (module == FreeModule) put("stamp", stamp)
         }
 
     companion object {

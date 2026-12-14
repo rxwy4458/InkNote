@@ -208,7 +208,7 @@ internal fun studyThumbnail(json: String, side: Int): Bitmap {
     canvas.drawRect(0f, 0f, 300f, 50f, paint)
     paint.color = 0xffffffff.toInt()
     paint.textSize = 19f
-    canvas.drawText(if (matrix) "二维模板画布" else if (board) "自由笔记" else "讨论帖", 18f, 33f, paint)
+    canvas.drawText(if (matrix) "二维模板画布" else if (board) "旧版笔记" else "讨论帖", 18f, 33f, paint)
     paint.color = 0xff152e49.toInt()
     paint.textSize = 23f
     canvas.drawText(data?.optString("title").orEmpty().take(12), 18f, 89f, paint)

@@ -677,18 +677,6 @@ class FlowTextController(
         val need = frame()?.extraPagesNeeded ?: 0
         if (need <= 0) return emptyList()
         val doc = state.document
-        val last = doc.pages.lastOrNull()
-        if (last != null && last.scrollPaper?.extend == true) {
-            // A large rich paste may overflow before the user has scrolled to the bottom.
-            val extraHeight = doc.blankPageSize(last).second
-            last.height += need * extraHeight
-            state.invalidatePageGeometry()
-            state.invalidatePage(last)
-            state.invalidateBackground(last)
-            state.relayout()
-            onChanged(active)
-            return emptyList()
-        }
         val out = mutableListOf<Command>()
         repeat(need) {
             val (w, h) = doc.blankPageSize(doc.pages.lastOrNull() ?: return out)

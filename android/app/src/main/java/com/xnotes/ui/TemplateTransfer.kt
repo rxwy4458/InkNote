@@ -37,8 +37,8 @@ internal fun TemplateTransfer(close: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var payload by remember { mutableStateOf("") }
     val local = remember(version) {
-        Preset.modules.values.filter { it != FreeModule }.map { Preset(it.title,it,it.defaults) } +
-            store.all.values.mapNotNull { runCatching { Preset.decode(it as String) }.getOrNull() }.filter { it.module != FreeModule }.sortedBy { it.name }
+        Preset.modules.values.map { Preset(it.title,it,it.defaults) } +
+            store.all.values.mapNotNull { runCatching { Preset.decode(it as String) }.getOrNull() }.sortedBy { it.name }
     }
     val rows = if (importing) incoming else local
     val checked = rows.filterIndexed { i,_ -> i in selection }
@@ -74,7 +74,7 @@ internal fun TemplateTransfer(close: () -> Unit) {
                 }
                 result
             }
-            incoming = parsed.filter { it.module != FreeModule }
+            incoming = parsed
             require(incoming.isNotEmpty()) { "没有可导入的模板" }
             status = "请勾选要导入的模板"
         }
@@ -119,7 +119,7 @@ internal fun TemplateTransfer(close: () -> Unit) {
                         Text(if (on) "✓" else "○",color=p.accent.toComposeColor(),fontSize=21.sp,modifier=Modifier.width(32.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.name, color=p.text.toComposeColor(),fontWeight=FontWeight.Medium)
-                            Text(item.module.title + if (!importing && i < Preset.modules.values.count { it != FreeModule }) " · 内置" else "",color=p.textDim.toComposeColor(),fontSize=12.sp)
+                            Text(item.module.title + if (!importing && i < Preset.modules.size) " · 内置" else "",color=p.textDim.toComposeColor(),fontSize=12.sp)
                         }
                     }
                     Spacer(Modifier.fillMaxWidth().height(1.dp).background(p.border.toComposeColor()))

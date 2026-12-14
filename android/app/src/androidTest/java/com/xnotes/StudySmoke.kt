@@ -168,16 +168,16 @@ class StudySmoke : Instrumentation() {
                 check(again.undo())
             }
             fun open(kind: String) {
-                val module = if (kind == "board") FreeModule else PostModule
+                val module = if (kind == "a4") A4Module else PostModule
                 val raw = Preset("Smoke-" + kind, module, module.defaults).encode()
                 val path = requireNotNull(ed.createFromPreset(root, ed.browseRootDocId(root), "Smoke-" + kind, Preset.decode(raw)))
                 ui { ed.tabs.open(path) }
             }
-            open("board")
-            waitFor("Missing native board") { ed.noteOpen && ed.view.isShown && ed.view.width > 0 &&
-                ed.state.document.pages.singleOrNull()?.scrollPaper?.free == true }
+            open("a4")
+            waitFor("Missing notebook") { ed.noteOpen && ed.view.isShown && ed.view.width > 0 &&
+                ed.state.document.pages.singleOrNull()?.scrollPaper == null && ed.studyDocument == null }
             awaitEditorFocus(activity)
-            ui { ed.fitWidth() }
+            ui { ed.fitWidth(); repeat(5) { ed.zoomIn() } }
             waitFor("No room to pan") { ed.state.maxScrollX() > 0.0 && ed.state.maxScrollY() > 0.0 }
             ui {
                 val page = ed.state.document.pages.single()
@@ -192,17 +192,16 @@ class StudySmoke : Instrumentation() {
                 val before = page.items.size
                 ed.typeAt(ed.state.viewportToContent(Pt(.2*width,.25*height)), false)
                 check(ed.controller.isEditingText) { "Missing text editor" }
-                targetContext.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("note", "Free canvas"))
+                targetContext.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("note", "Notebook"))
                 ed.pastePlainAtCaret()
                 val cm = targetContext.getSystemService(ClipboardManager::class.java)!!
                 cm.setPrimaryClip(ClipData.newHtmlText("test","Rich","<b style='font-size:24pt'>Rich</b>"))
                 ed.pasteAtCaret()
                 ed.controller.commitTextEdit()
                 val box = page.items.filterIsInstance<com.xnotes.core.model.TextItem>().last()
-                check(box.flow.plainText().contains("Free canvasRich"))
+                check(box.flow.plainText().contains("NotebookRich"))
                 check(box.flow.paragraphs.flatMap { it.runs }.any { it.style.bold && it.style.sizePt==24.0 })
                 check(page.items.size > before) { "No text after commit" }
-                ed.setScrollPaper(page, page.scrollPaper!!.copy(pattern = com.xnotes.core.model.PagePattern.GRID, spacingMm = 8, margin = true, started = 1797000000000L))
                 ed.selectTool(Tool.PEN)
             }
             Thread.sleep(1000)
@@ -234,7 +233,7 @@ class StudySmoke : Instrumentation() {
                     "Ruler angle " + ruler.angleRad + " zoom " + ed.state.zoom
                 }
             }
-            capture("board")
+            capture("notebook")
             ui {
                 ed.toggleRuler()
                 ed.selectTool(Tool.PAN)
@@ -265,13 +264,13 @@ class StudySmoke : Instrumentation() {
                 val body = ed.state.document.flow.paragraphs
                 val layout = requireNotNull(ed.flowText.surface.frame).pages.first()
                 val mm = ed.state.document.dpi / 25.4
-                check(layout.contentRect.top >= 35.9 * mm && layout.contentRect.right <= 210.1 * mm)
+                check(layout.contentRect.top >= 0.0 && layout.contentRect.right <= 210.1 * mm)
                 check(body.any { it.headingLevel == 3 } && body.any { it.table != null })
                 check(body.any { it.list != com.xnotes.core.text.ListKind.NONE })
                 check(ed.state.document.pages.first().items.size == count)
                 ed.selectTool(Tool.PAN)
             }
-            capture("board")
+            capture("notebook")
             val original = ui { ed.preferences }
             val gold = original.copy(uiAppearance = "light", liquidGlass = true, glassIntensity = 38,
                 materialAccent = com.xnotes.core.model.Rgba(181, 137, 46))

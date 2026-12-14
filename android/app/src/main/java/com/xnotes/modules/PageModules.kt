@@ -20,22 +20,6 @@ internal object A4Module : TemplateModule {
     }
 }
 
-internal object FreeModule : TemplateModule {
-    override val id = "free"
-    override val title = "自由笔记"
-    override val defaults get() = Ruling(stamp = true).json(this)
-    override fun validate(data: JSONObject) {
-        data.only("ink","paper","spacingMm","pattern","margin","stamp")
-        Ruling.read(data)
-    }
-    override fun create(data: JSONObject, title: String, now: Long): Created {
-        val doc = Document.blank()
-        doc.created = now
-        doc.pages.single().scrollPaper = Ruling.read(data).onSheet(ScrollPaper(started = now, free = true))
-        return Created.Note(doc)
-    }
-}
-
 internal object PlaneModule : TemplateModule {
     override val id = "infinite"
     override val title = "无限画布"

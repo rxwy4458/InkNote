@@ -937,9 +937,7 @@ class CanvasState(
     fun visibleContentRect(): Rect =
         Rect.fromPoints(viewportToContent(Pt(0.0, 0.0)), viewportToContent(Pt(viewportW.toDouble(), viewportH.toDouble())))
 
-    private fun freeSheet() = document.pages.singleOrNull()?.scrollPaper?.free == true
-
-    private fun freeVertical(): Boolean = !freeSheet() && freeMovement && verticalScroll && pageRects.isNotEmpty()
+    private fun freeVertical(): Boolean = freeMovement && verticalScroll && pageRects.isNotEmpty()
 
     // A floating bar lets the scroll run past the content's edges by as much as it covers;
     // free vertical movement lets any page edge reach the middle of the clear area.
@@ -958,7 +956,7 @@ class CanvasState(
     }
 
     fun clampScroll() {
-        if (!freeSheet() && !verticalScroll && pageRects.isNotEmpty()) {
+        if (!verticalScroll && pageRects.isNotEmpty()) {
             // Paginated: the scroll window is the current row's span (plus the side margins);
             // a row narrower/shorter than the viewport pins centred/top instead of drifting.
             val c = rowClampedScroll(currentRow, scrollX, scrollY)
@@ -1109,12 +1107,6 @@ class CanvasState(
     fun goToPage(index: Int) {
         if (pageRects.isEmpty()) return
         val i = index.coerceIn(0, pageRects.size - 1)
-        if (freeSheet()) {
-            scrollX = minScrollX()
-            scrollY = minScrollY()
-            currentRow = 0
-            return
-        }
         if (!verticalScroll) {
             // Paginated: jump the scroll window to the page's row and land at its top.
             currentRow = rowIndexOf(i)
@@ -1263,11 +1255,6 @@ class CanvasState(
      *  Paginated mode fits the current row (the strip as a whole is never the fit target). */
     fun fitWidthZoom(): Double {
         if (viewportW == 0) return 0.0
-        // Fit the original A4 writing area, independent of the space reserved by panning.
-        if (freeSheet()) {
-            val width = com.xnotes.core.model.PageSize.mmToPx(210.0, document.dpi)
-            return (clearW / (width + 2 * sideMargin)).coerceIn(minZoom, maxZoom)
-        }
         if (!verticalScroll) {
             val rows = rowRanges()
             if (rows.isEmpty()) return 0.0
@@ -1281,7 +1268,6 @@ class CanvasState(
     /** The zoom at which the current paginated row (plus the vertical margins) exactly fills
      *  the viewport height. 0 in vertical mode — the height magnet only exists paginated. */
     fun fitHeightZoom(): Double {
-        if (freeSheet()) return 0.0
         if (verticalScroll || viewportH == 0) return 0.0
         val rows = rowRanges()
         if (rows.isEmpty()) return 0.0

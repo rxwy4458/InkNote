@@ -106,7 +106,7 @@ internal fun NoteSettingsButton(
         open = v
         if (!v) pinned = false
     }
-    if (editor.currentPage?.scrollPaper?.free != true) PrewarmTemplateThumbs(editor, open)
+    PrewarmTemplateThumbs(editor, open)
     DisposableEffect(open) {
         onOpenChange(open)
         onDispose { if (open) onOpenChange(false) }
@@ -130,9 +130,8 @@ private fun NotePanel(
     // Each trip in from the front page reads the page as it is now, since the panel can turn pages.
     var visit by remember { mutableIntStateOf(0) }
     val current = editor.currentPage
-    val free = current?.scrollPaper?.free == true
-    val styles = if (!free) remember(visit, current) { StylesState(editor) } else null
-    val margins = if (!free) remember(visit, current) { MarginsState(editor) } else null
+    val styles = remember(visit, current) { StylesState(editor) }
+    val margins = remember(visit, current) { MarginsState(editor) }
     val view = remember(visit, editor.viewDefaultsDark) { ViewState(editor) }
     fun go(to: NotePage) {
         if (page == NotePage.HOME) visit++
@@ -141,11 +140,9 @@ private fun NotePanel(
     PanelPages(page, { it.depth }) { p ->
         when (p) {
             NotePage.HOME -> HomePage(editor, fullscreen, onToggleFullscreen, ::go, close)
-            NotePage.STYLES -> if (free && current != null) FreeStyles(editor, current) { page = NotePage.HOME }
-                else if (styles != null) StylesPage(editor, styles, onImportTemplate, onBack = { page = NotePage.HOME }, onCustomize = { page = NotePage.CUSTOMIZE })
-                else Unit
-            NotePage.CUSTOMIZE -> if (styles != null) CustomizePage(editor, styles) { page = NotePage.STYLES } else Unit
-            NotePage.MARGINS -> if (margins != null) MarginsPage(editor, margins) { page = NotePage.HOME } else Unit
+            NotePage.STYLES -> StylesPage(editor, styles, onImportTemplate, onBack = { page = NotePage.HOME }, onCustomize = { page = NotePage.CUSTOMIZE })
+            NotePage.CUSTOMIZE -> CustomizePage(editor, styles) { page = NotePage.STYLES }
+            NotePage.MARGINS -> MarginsPage(editor, margins) { page = NotePage.HOME }
             NotePage.VIEW -> ViewPage(editor, view, onBack = { page = NotePage.HOME }, onFilters = { page = NotePage.FILTERS })
             NotePage.FILTERS -> FiltersPage(editor, view) { page = NotePage.VIEW }
             NotePage.LIMITS -> LimitsPage(editor) { page = NotePage.HOME }
@@ -246,15 +243,9 @@ private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFu
     PanelCard(padding = PaddingValues(0.dp)) {
         // Styles and Margins change the pages, which a read-only note leaves as they are.
         if (!editor.readOnly) {
-            if (editor.currentPage?.scrollPaper?.free == true) {
-                NavRow("样式", "自由笔记 · 纸色与基准线", onClick = { go(NotePage.STYLES) }) {
-                    Icon(XnotesIcons.alignLeft, null, tint = LocalPalette.current.accent.toComposeColor())
-                }
-            } else {
                 NavRow(stringResource(R.string.title_styles), stylesSubtitle(editor), onClick = { go(NotePage.STYLES) }) { StylesPreview(editor) }
                 CardDivider(60.dp)
                 NavRow(stringResource(R.string.title_margins), marginsSubtitle(editor), onClick = { go(NotePage.MARGINS) }) { MarginsPreview(editor) }
-            }
             CardDivider(60.dp)
         }
         NavRow(stringResource(R.string.title_view), viewSubtitle(editor), onClick = { go(NotePage.VIEW) }) { ViewPreview(vs.mode) }
@@ -1154,16 +1145,3 @@ private fun LimitRow(label: String, enabled: Boolean, value: Int, onToggle: (Boo
     }
 }
 
-@Composable
-private fun FreeStyles(editor: Editor, page: com.xnotes.core.model.Page, back: () -> Unit) {
-    val paper = remember(page, editor.contentVersion) { page.scrollPaper } ?: return
-    val style = Ruling(if (paper.spacingMm == 0) PagePattern.NONE else paper.pattern,
-        paper.spacingMm.takeIf { it > 0 } ?: 8, editor.state.paperColor(page), paper.ink, paper.margin, paper.stamp)
-    fun set(value: Ruling) {
-        val live = page.scrollPaper ?: return
-        editor.setScrollPaper(page, value.onSheet(live))
-    }
-    PanelHeader("自由笔记样式", back) { set(Ruling(stamp = paper.stamp)) }
-    RulingControls(FreeModule, style, ::set)
-    TemplateLink(Preset("自由笔记", FreeModule, style.json(FreeModule))) { set(Ruling.read(it.data)) }
-}
