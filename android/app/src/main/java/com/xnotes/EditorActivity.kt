@@ -196,6 +196,7 @@ class EditorActivity : ComponentActivity() {
             val context = LocalContext.current
             // The tabs hear of every document the panes show, the restored session's included.
             val ed = remember { Editor(context).also { editor = it; it.tabs } }
+            com.xnotes.ui.CloudAuto(ed)
             LaunchedEffect(ed.fullscreen) { applyFullscreen(ed.fullscreen) }
             LaunchedEffect(ed.palette.desk, ed.palette.isDark) { tintSystemBars(ed.palette.desk.toComposeColor().toArgb(), light = !ed.palette.isDark) }
             var ready by remember { mutableStateOf(false) }

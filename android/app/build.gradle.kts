@@ -23,9 +23,9 @@ android {
         applicationId = "com.goodnotesx.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 115
+        versionCode = 117
         testInstrumentationRunner = "com.xnotes.StudySmoke"
-        versionName = "1.2.0"
+        versionName = "1.2.2"
     }
 
     // Prebuilt JNI libraries cover all three targets. Rebuild them only when editing the C/C++ sources.
@@ -140,6 +140,7 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.pdfbox.android)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jsoup:jsoup:1.18.3")
     implementation(libs.androidsvg)
     implementation(libs.latex.base)

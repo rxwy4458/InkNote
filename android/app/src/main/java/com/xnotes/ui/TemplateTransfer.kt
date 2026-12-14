@@ -93,7 +93,7 @@ internal fun TemplateTransfer(close: () -> Unit) {
             .clip(RoundedCornerShape(20.dp)).background(p.panel.toComposeColor()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("模板管理", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = p.text.toComposeColor(), modifier = Modifier.weight(1f))
+                Text("导入与导出", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = p.text.toComposeColor(), modifier = Modifier.weight(1f))
                 TemplateAction("完成") { if (!busy) close() }
             }
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(p.surfaceHi.toComposeColor()).padding(3.dp)) {

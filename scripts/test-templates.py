@@ -19,7 +19,12 @@ with sync_playwright() as pw:
  def start():
   p.goto('http://127.0.0.1:43877');p.wait_for_timeout(500)
  try:
-  start();shot('home')
+  start()
+  assert p.locator('[data-action=exchange], #exchange-status').count()==0
+  assert p.locator('[data-action=cloud]').count()==1
+  assert '笔记库文件夹' not in p.locator('body').inner_text()
+  assert p.evaluate("typeof window.__inknoteLibrary === 'undefined'")
+  shot('home')
   assert p.locator('.gx-logo img').first.evaluate('async img=>{await img.decode();return img.naturalWidth===256}')
   p.locator('#file-input').set_input_files({'name':'Reader.txt','mimeType':'text/plain','buffer':(('文字选择测试 Hello world. '*5+'\n\n')*120).encode()})
   p.context.grant_permissions(['clipboard-read','clipboard-write'])
@@ -167,6 +172,13 @@ with sync_playwright() as pw:
   assert p.locator('html').get_attribute('data-glass')=='yes'
   shot('dark');act('theme');click('[data-theme-mode=light]');p.keyboard.press('Escape')
   act('settings');p.wait_for_selector('#settings-theme');assert p.locator('#settings-plugins').count()==0
+  assert '模板管理' not in p.locator('#modal-content').inner_text()
+  assert '笔记库文件夹' not in p.locator('#modal-content').inner_text()
+  assert not p.locator('#settings-exchange').count()
+  p.wait_for_timeout(400);shot('preferences')
+  click('#settings-cloud');p.wait_for_selector('#cloud-auth')
+  assert p.locator('#cloud-folder').input_value()=='InkNote'
+  p.wait_for_timeout(500);shot('baidu-login')
   print('Selectable PDF, reader type size and page turning passed',flush=True)
   modules=('infinite','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]
@@ -361,6 +373,57 @@ with sync_playwright() as pw:
   click('#merge');click('#undo')
   assert p.evaluate('M.visible(page).length')==2
   assert not errors,errors
+  # Exercise the actual desktop dialogs, store and IPC boundary with an isolated account.
+  cloud=b.new_page(viewport={'width':1270,'height':840})
+  cloud.set_default_timeout(12000)
+  cloud.on('pageerror',lambda e:errors.append(str(e)))
+  cloud.add_init_script("""{
+    let account=null,files=new Map();
+    window.desktop={onBeforeClose(){},windowAction(){},baidu:async (op,p)=>{
+      if(op==='status')return account;
+      if(op==='device')return {code:'DEMO',interval:0.1};
+      if(op==='poll')return account={name:'模拟账户',account:'offline',root:'/apps/墨页InkNote/InkNote'};
+      if(op==='settings')return Object.assign(account,p);
+      if(op==='wifi')return false;
+      if(op==='list')return [...files.keys()].map(name=>({name,time:1700000000}));
+      if(op==='put'){files.set(p.name,p.bytes);return true}
+      if(op==='get')return files.get(p.name);
+      if(op==='logout')return account=null;
+      throw Error(op);
+    }};
+  }""")
+  cloud.goto('http://127.0.0.1:43877')
+  cloud.wait_for_selector('.gx-new')
+  assert not cloud.locator('[data-action=exchange]').count()
+  cloud.click('.gx-new')
+  cloud.click('[data-create=quick]')
+  cloud.wait_for_selector('#ink-canvas')
+  cloud.click('[data-action=home]')
+  cloud.click('[data-action=cloud]')
+  cloud.fill('#cloud-key','test')
+  cloud.fill('#cloud-secret','test')
+  cloud.click('#cloud-auth')
+  cloud.click('#cloud-sync')
+  status=cloud.locator('#cloud-status')
+  expect(status).to_contain_text('上传 1 · 下载 0')
+  cloud.click('#cloud-sync')
+  expect(status).to_contain_text('上传 0 · 下载 0')
+  cloud.wait_for_timeout(400)
+  cloud.screenshot(path='smoke/cloud-connected-test.png')
+  cloud.click('#cloud-history')
+  row=cloud.locator('#cloud-versions button').first
+  row.click()
+  expect(row).to_contain_text('恢复为新副本')
+  row.click()
+  expect(status).to_contain_text('已恢复副本')
+  cloud.click('#cloud-wifi')
+  cloud.click('#cloud-sync')
+  expect(status).to_contain_text('等待 Wi-Fi')
+  cloud.click('#cloud-logout')
+  cloud.wait_for_selector('#cloud-auth')
+  cloud.close()
+  assert not errors,errors
   print('UI PASS')
  finally:
   print(errors);shot('last');b.close()
+

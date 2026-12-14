@@ -367,6 +367,64 @@ class StudySmoke : Instrumentation() {
             }
             Thread.sleep(1600)
             capture("library")
+            val fake = object : com.xnotes.ui.CloudStore {
+                override val cfg = org.json.JSONObject().put("account","offline-test")
+                override val root = "/apps/InkNote/test"
+                override val times = emptyMap<String,Long>()
+                val bytes = mutableMapOf<String,ByteArray>()
+                override fun index() = bytes.keys.toSet()
+                override fun get(name:String,limit:Long,file:java.io.File?):ByteArray {
+                    val b=bytes.getValue(name)
+                    check(b.size<=limit)
+                    file?.writeBytes(b)
+                    return b
+                }
+                override fun put(name:String,file:java.io.File) { bytes[name]=file.readBytes() }
+            }
+            val session = com.xnotes.ui.CloudNotes(targetContext,ed,fake)
+            kotlinx.coroutines.runBlocking {
+                session.sync()
+                val versions = session.history()
+                check(versions.isNotEmpty())
+                session.sync()
+                check(session.history().size==versions.size)
+                session.restore(versions.first().first)
+            }
+            awaitEditorFocus(activity)
+            ui { ed.keyActions.preferences() }
+            Thread.sleep(1300)
+            awaitEditorFocus(activity)
+            capture("preferences")
+            val label = "云同步 · 百度网盘"
+            fun findText(root: android.view.accessibility.AccessibilityNodeInfo?, text: String): android.view.accessibility.AccessibilityNodeInfo? {
+                if (root == null) return null
+                if (root.text?.toString()?.contains(text)==true || root.contentDescription?.toString()?.contains(text)==true) return root
+                for (idx in 0 until root.childCount) findText(root.getChild(idx),text)?.let { return it }
+                return null
+            }
+            fun waitLabel(text: String): android.view.accessibility.AccessibilityNodeInfo {
+                repeat(60) {
+                    val root = uiAutomation.rootInActiveWindow
+                    if (root?.packageName?.toString()=="android" && findText(root,"Quickstep")!=null) {
+                        findText(root,"Wait")?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                    } else findText(root,text)?.let { return it }
+                    Thread.sleep(350)
+                }
+                error("Missing $text on Android screen")
+            }
+            val item = waitLabel(label)
+            val area = android.graphics.Rect()
+            item.getBoundsInScreen(area)
+            val start = SystemClock.uptimeMillis()
+            for (a in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                val touch = MotionEvent.obtain(start,SystemClock.uptimeMillis(),a,area.exactCenterX(),area.exactCenterY(),0)
+                touch.source=android.view.InputDevice.SOURCE_TOUCHSCREEN
+                uiAutomation.injectInputEvent(touch,true)
+                touch.recycle()
+                Thread.sleep(80)
+            }
+            waitLabel("AppKey")
+            capture("cloud")
             output.putString("study", "STUDY_SMOKE_OK")
             finish(Activity.RESULT_OK, output)
         } catch (e: Throwable) {

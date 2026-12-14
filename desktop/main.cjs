@@ -38,6 +38,7 @@ if(!app.requestSingleInstanceLock())app.quit();
 else{
  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(async()=>{
+  require('./baidu.cjs').install({app,ipcMain,safeStorage:require('electron').safeStorage,trusted});
   startupTimer=setTimeout(()=>void reportFailure(new Error('启动等待超过 30 秒，请查看诊断文件。')),30000);
   protocol.handle('inknote',async request=>{
    try{const u=new URL(request.url);if(u.hostname!=='app'||request.method!=='GET')return new Response('Forbidden',{status:403});
@@ -80,7 +81,6 @@ else{
    if(!trusted(event))return {ok:false,error:'操作来源无效'};if(converting)return {ok:false,error:'另一本电子书正在转换，请稍候'};converting=true;
    try{return {ok:true,bytes:await convertEbook(payload,converterPath)};}catch(e){return {ok:false,error:e.message};}finally{converting=false;}
   });
-  require('./exchange.cjs').register(ipcMain,trusted);
   // Large exports arrive in chunks: begin (save dialog + temporary file) → chunk… → end (rename, or delete on failure).
   const saves=new Map(),MAX_SAVE=2*1024*1024*1024;
   ipcMain.handle('inknote:save-begin',async(event,payload)=>{

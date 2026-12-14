@@ -1,7 +1,7 @@
-name: InkNote 1.2.0 • Android and Windows
+name: InkNote Android 1.2.2 • Windows 1.2.2
 on:
   push:
-    branches: [main]
+    branches: [main, feature/inknote-121]
     paths: ['VERSION', '.github/workflows/release-1.yml', 'android/app/**']
   workflow_dispatch:
 permissions:
@@ -27,8 +27,8 @@ jobs:
       - name: Validate source and compile release
         working-directory: android
         run: |
-          test "$(cat ../VERSION)" = 1.2.0
-          test "$(node -p 'require("../package.json").version')" = 1.2.0
+          test "$(cat ../VERSION)" = 1.2.2
+          test "$(node -p 'require("../package.json").version')" = 1.2.2
           if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
           fi
@@ -44,7 +44,7 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           apk=android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
           "$tools/aapt" dump badging "$apk" > manifest.txt
-          grep -F "versionName='1.2.0'" manifest.txt
+          grep -F "versionName='1.2.2'" manifest.txt
           grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" manifest.txt
           ! grep -q application-debuggable manifest.txt
           mkdir -p staging

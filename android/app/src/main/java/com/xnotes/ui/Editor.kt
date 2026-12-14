@@ -833,6 +833,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
 
     /** Bumped when files change behind the explorer's back (an undone trash, say), so it lists again. */
+    internal fun cloudChanged() { treeVersion++ }
     var treeVersion by mutableStateOf(0)
         private set
 
