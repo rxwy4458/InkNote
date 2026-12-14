@@ -110,7 +110,7 @@ module.exports={Drive,install({app,ipcMain,safeStorage,trusted}){
  const status=()=>drive?{account:drive.cfg.account,name:drive.cfg.name,root:drive.root,auto:!!drive.cfg.auto,wifi:!!drive.cfg.wifi}:null;
  ipcMain.handle('inknote:baidu',async(event,op,p={})=>{
   try{
-   check(trusted(event)&&event.senderFrame===event.sender.mainFrame,'仅允许主窗口使用');
+   check(trusted(event)&&!event.senderFrame.parent,'仅允许主窗口使用');
    if(!loaded){
     try{drive=new Drive(JSON.parse(safeStorage.decryptString(await fs.readFile(file))),save);}
     catch(e){if(e.code!=='ENOENT'&&op!=='logout')throw Error('无法读取本机凭证，请退出后重试');}

@@ -7,7 +7,7 @@ import os from 'node:os';
 import vm from 'node:vm';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-const require=createRequire(import.meta.url);
+const require=createRequire(new URL('../desktop/main.cjs',import.meta.url));
 const mainFile=fileURLToPath(new URL('../desktop/main.cjs',import.meta.url));
 const source=await fs.readFile(mainFile,'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
