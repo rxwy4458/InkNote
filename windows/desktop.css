@@ -227,3 +227,6 @@ body .reader-only .toolbar,.reader-only .icon-toggle,.reader-only [data-action=d
 body .reader-only .page-side-bottom{display:none}
 body .reader-only .stage[data-dock=top] .canvas-workspace{padding-top:22px}
 :root[data-glass=no] body #modal::backdrop{backdrop-filter:none}
+:root[data-glass=yes] body #view .editor .titlebar :is(.icon-btn,.icon-toggle,.save-status:not(.error),.save-status:not(.error) .icon){color:var(--lens-ink)}
+:root[data-glass=yes] body #view .editor .titlebar :is(.icon-btn.on,.icon-toggle.on){background:var(--lens-fill);color:var(--gx-blue);box-shadow:var(--lens-rim)}
+:root[data-glass=yes] body #view .editor .titlebar .bar-actions .btn{border-radius:22px;background:var(--lens-fill);color:var(--lens-ink)}

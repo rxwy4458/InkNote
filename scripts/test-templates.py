@@ -138,6 +138,10 @@ with sync_playwright() as pw:
       return p.locator('#pdf-canvas').evaluate('c=>c.toDataURL()')
      p.wait_for_function("""()=>document.querySelector('#ink-lens-1 feDisplacementMap')&&document.querySelector('.toolbar').style.backdropFilter.includes('ink-lens')""")
      assert p.locator('.titlebar').evaluate("e=>parseFloat(getComputedStyle(e).borderRadius)>16")
+     assert p.locator('.titlebar').evaluate("""e=>{
+       const c=getComputedStyle(e).color;
+       return ['.back-btn','.save-status','.split-toggle'].every(s=>getComputedStyle(e.querySelector(s)).color===c)
+     }""")
      shot('glass')
      firstPaper=paperPixels()
      expect(p.locator('#ink-canvas')).to_have_attribute('data-tool','pointer')
