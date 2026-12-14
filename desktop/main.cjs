@@ -86,7 +86,7 @@ else{
   ipcMain.handle('inknote:save-begin',async(event,payload)=>{
    if(!trusted(event))return {error:'操作来源无效。'};
    if(!payload||typeof payload.name!=='string'||!Number.isSafeInteger(payload.size)||payload.size<0||payload.size>MAX_SAVE)return {error:'导出数据无效或文件过大。'};
-   const ext=path.extname(payload.name).toLowerCase();if(!['.pdf','.inknote','.gnxt','.gnxtpack'].includes(ext))return {error:'不支持此文件类型。'};
+   const ext=path.extname(payload.name).toLowerCase();if(!['.pdf','.xnote','.xcanvas','.inknote','.gnxt','.gnxtpack'].includes(ext))return {error:'不支持此文件类型。'};
    const name=path.basename(payload.name).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_');
    const result=await dialog.showSaveDialog(win,{defaultPath:name,filters:[{name:ext.startsWith('.gnxt')?'InkNote 页面模板':ext==='.pdf'?'PDF 文档':'InkNote 可编辑备份',extensions:[ext.slice(1)]}]});
    if(result.canceled||!result.filePath)return {saved:false};
@@ -108,7 +108,7 @@ else{
   ipcMain.handle('inknote:save-file',async(event,payload)=>{
    if(!trusted(event))return {error:'操作来源无效。'};
    if(!payload||typeof payload.name!=='string'||!ArrayBuffer.isView(payload.bytes)||payload.bytes.byteLength>400*1024*1024)return {error:'导出数据无效或文件过大。'};
-   const ext=path.extname(payload.name).toLowerCase();if(!['.pdf','.inknote','.gnxt','.gnxtpack'].includes(ext))return {error:'不支持此文件类型。'};
+   const ext=path.extname(payload.name).toLowerCase();if(!['.pdf','.xnote','.xcanvas','.inknote','.gnxt','.gnxtpack'].includes(ext))return {error:'不支持此文件类型。'};
    const name=path.basename(payload.name).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_');
    const result=await dialog.showSaveDialog(win,{defaultPath:name,filters:[{name:ext.startsWith('.gnxt')?'InkNote 页面模板':ext==='.pdf'?'PDF 文档':'InkNote 可编辑备份',extensions:[ext.slice(1)]}]} );
    if(result.canceled)return {saved:false};let temporary;

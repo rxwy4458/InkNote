@@ -1,6 +1,13 @@
-# 墨页 InkNote 1.1.6
+# 墨页 InkNote 1.2.0
 
-[下载 Windows x64 安装包](https://github.com/rxwy4458/InkNote/releases/download/v1.1.6/InkNote-Setup-1.1.6-x64.exe) · [下载 Android ARM64-v8a](https://github.com/rxwy4458/InkNote/releases/download/v1.1.6/InkNote-1.1.6-arm64-v8a.apk) · [版本说明与校验值](https://github.com/rxwy4458/InkNote/releases/tag/v1.1.6)
+[下载 Windows x64 安装包](https://github.com/rxwy4458/InkNote/releases/download/v1.2.0/InkNote-Setup-1.2.0-x64.exe) · [下载 Android ARM64-v8a](https://github.com/rxwy4458/InkNote/releases/download/v1.2.0/InkNote-1.2.0-arm64-v8a.apk) · [版本说明与校验值](https://github.com/rxwy4458/InkNote/releases/tag/v1.2.0)
+
+## 1.2.0 使用说明
+
+- Android 和 Windows 移除自由笔记画布及其自动延伸、日期工具与模板。旧笔记保留原尺寸，早期网页画布以只读方式打开。无限画布和二维模板画布保留。
+- 偏好设置移除「模板管理」横条。需要交换模板时，在「选择模板」内点「导入与导出」。
+- 普通笔记、二维模板画布、已发布的讨论帖和带笔迹的 PDF 使用 .xnote 文件，无限画布使用 .xcanvas。Windows 在文档菜单选择「导出跨端副本」，另一端在「新建」中选择导入。Android 请在文档库选中笔记后导出，也可以直接复制笔记库里的原文件。导入生成新副本。
+- 这是手动交换文件，未连接百度网盘。电子书与旧 .inknote 备份仍用原格式。建议保留原件，富文本以文字传递，版式、复杂对象、页内评论、PDF 文字标注和笔刷细节可能有差异。无限画布中的文字暂不支持导出到 Android。
 
 ## 1.1.6 使用说明
 
@@ -61,9 +68,9 @@ Windows 的「我的文档」是根目录。在文件夹中新建内容会自动
 
 两端均可直接新建二维模板画布。横向切换模板，纵向切换图层。锁定层保持可见，分叉复制锁定层，合并将草稿写入锁定层。
 
-文档库中点「新建」，选择笔记本、快速笔记、自由笔记、讨论帖或无限画布。自由笔记保留左上边界，向右下延伸。无限画布可向四周扩展。纸纹提供空白、横线、方格和点阵。
+文档库中点「新建」，选择笔记本、快速笔记、讨论帖或无限画布。无限画布可向四周扩展。纸纹提供空白、横线、方格和点阵。
 
-进入「偏好设置 → 模板管理」，选择导入或导出，勾选模板并确认。单个模板使用 .gnxt，多个模板打包成 .gnxtpack。模板保存样式或讨论提纲，不会同步笔记内容。Android 在新建笔记本中点「选模板」，Windows 选好文档类型后选模板。
+进入「选择模板 → 导入与导出」，选择导入或导出，勾选模板并确认。单个模板使用 .gnxt，多个模板打包成 .gnxtpack。模板保存样式或讨论提纲，不会同步笔记内容。Android 在新建笔记本中点「选模板」，Windows 选好文档类型后选模板。
 
 ## 工程
 

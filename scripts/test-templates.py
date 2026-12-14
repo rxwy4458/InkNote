@@ -168,21 +168,26 @@ with sync_playwright() as pw:
   shot('dark');act('theme');click('[data-theme-mode=light]');p.keyboard.press('Escape')
   act('settings');p.wait_for_selector('#settings-theme');assert p.locator('#settings-plugins').count()==0
   print('Selectable PDF, reader type size and page turning passed',flush=True)
-  modules=('infinite','free','a4','discussion')
+  modules=('infinite','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]
-  click('#gx-manage')
+  assert not p.locator('#gx-manage').count()
+  p.keyboard.press('Escape');click('.gx-new')
+  assert not p.locator('[data-create=free]').count()
+  click('[data-create=a4]')
+  assert not p.locator('[data-gnxt=tab-free]').count()
+  gt('manage')
   with p.expect_file_chooser() as choose:click('#gx-pick')
   choose.value.set_files([str(f) for f in files])
-  p.wait_for_selector('.gx-checks label:nth-child(4)')
+  p.wait_for_selector('.gx-checks label:nth-child(3)')
   click('#gx-all');shot('selection');click('#gx-confirm')
-  p.get_by_text('已导入 4 个模板').wait_for()
+  p.get_by_text('已导入 3 个模板').wait_for()
   click('[data-mode=out]')
-  for i in (4,5):
+  for i in (3,4):
    p.locator('.gx-checks input').nth(i).check()
   with p.expect_download() as result:click('#gx-confirm')
   pack=json.loads(result.value.path().read_text(encoding='utf-8'))
   assert pack['templates']==[json.loads(f.read_text(encoding='utf-8')) for f in files[:2]]
-  p.locator('.gx-checks input').nth(5).uncheck()
+  p.locator('.gx-checks input').nth(4).uncheck()
   with p.expect_download() as one:click('#gx-confirm')
   assert json.loads(one.value.path().read_text(encoding='utf-8'))==pack['templates'][0]
   click('[data-mode=in]')
@@ -311,6 +316,13 @@ with sync_playwright() as pw:
      assert p.locator('#workspace').evaluate('(e)=>e.scrollTop>500 && e.scrollLeft>500')
     act('editor-menu');click('[data-page-menu=setup]');gt('pattern-grid')
     click('#gnxt button[type=submit]');p.wait_for_timeout(350);shot(module+'style')
+    act('export')
+    with p.expect_download() as exported:click('[data-export=portable]')
+    ext='.xcanvas' if module=='infinite' else '.xnote'
+    assert exported.value.suggested_filename.endswith(ext)
+    act('home');p.wait_for_selector('.gx-new')
+    p.locator('#file-input').set_input_files({'name':'Roundtrip'+ext,'mimeType':'application/octet-stream','buffer':exported.value.path().read_bytes()})
+    p.wait_for_selector('#workspace')
     act('home');p.wait_for_selector('.gx-new')
     p.reload();p.wait_for_selector('.gx-new')
     p.get_by_role('button',name='打开 '+data['name'],exact=True).first.click()

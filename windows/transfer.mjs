@@ -14,7 +14,7 @@ export async function transfer(dialog,download){
  const stored=await store.setting(KEY)||[];
  const builtins=[...modules.keys()].map(k=>preset(k));
  const local=builtins.concat(stored.flatMap(t=>{try{return [decode(t)];}catch{return [];}}));
- dialog('模板管理','<section id="gx-transfer"></section>',{size:'mid'});
+ dialog('导入与导出','<section id="gx-transfer"></section>',{size:'mid'});
  const root=document.getElementById('gx-transfer');
  let incoming=[], importing=true, selected=new Set(), busy=false;
  const rows=()=>importing?incoming:local;

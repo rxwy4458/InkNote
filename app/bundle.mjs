@@ -29,23 +29,42 @@ export async function writeZip(entries){
  return new Blob([...parts,...central,end.buffer],{type:'application/octet-stream'});
 }
 export async function isZip(blob){const b=new Uint8Array(await blob.slice(0,4).arrayBuffer());return b[0]===0x50&&b[1]===0x4b&&b[2]===3&&b[3]===4;}
-// → Map(name → {size, crc, blob}) for stored entries; refuses compressed or malformed archives.
-export async function readZip(blob){
+// → Map(name → {size, crc, blob}) Stored backups by default. Only portable files may use raw DEFLATE.
+export async function readZip(blob,{native=false}={}){
+ let remaining=1024**3;
  const tailSize=Math.min(blob.size,65557),tail=new DataView(await blob.slice(blob.size-tailSize).arrayBuffer());let eocd=-1;
  for(let i=tailSize-22;i>=0;i--)if(tail.getUint32(i,true)===0x06054b50){eocd=i;break;}
  if(eocd<0)throw new Error('备份文件不完整。');
  const count=tail.getUint16(eocd+10,true),cdSize=tail.getUint32(eocd+12,true),cdOffset=tail.getUint32(eocd+16,true);
- if(count>64||cdOffset+cdSize>blob.size)throw new Error('备份文件结构无效。');
+ if(count>(native?8192:64)||cdSize>16*1024*1024||cdOffset+cdSize>blob.size)throw new Error('备份文件结构无效。');
  const cd=new DataView(await blob.slice(cdOffset,cdOffset+cdSize).arrayBuffer()),dec=new TextDecoder(),out=new Map();let p=0;
  for(let i=0;i<count;i++){
   if(cd.getUint32(p,true)!==0x02014b50)throw new Error('备份文件结构无效。');
-  const method=cd.getUint16(p+10,true),crc=cd.getUint32(p+16,true),size=cd.getUint32(p+20,true),nameLen=cd.getUint16(p+28,true),extra=cd.getUint16(p+30,true),comment=cd.getUint16(p+32,true),local=cd.getUint32(p+42,true);
+  const method=cd.getUint16(p+10,true),crc=cd.getUint32(p+16,true),compressed=cd.getUint32(p+20,true),size=cd.getUint32(p+24,true),nameLen=cd.getUint16(p+28,true),extra=cd.getUint16(p+30,true),comment=cd.getUint16(p+32,true),local=cd.getUint32(p+42,true);
   const name=dec.decode(new Uint8Array(cd.buffer,cd.byteOffset+p+46,nameLen));p+=46+nameLen+extra+comment;
-  if(method!==0)throw new Error('备份文件使用了不支持的压缩方式。');
+  if(out.has(name)||(!method&&size!==compressed)||(native&&(remaining-=size)<0))throw Error('文件结构无效或过大');
+  if(method!==0&&!(native&&method===8))throw new Error('备份文件使用了不支持的压缩方式。');
   const lh=new DataView(await blob.slice(local,local+30).arrayBuffer());if(lh.getUint32(0,true)!==0x04034b50)throw new Error('备份文件结构无效。');
-  const start=local+30+lh.getUint16(26,true)+lh.getUint16(28,true);if(start+size>blob.size)throw new Error('备份文件不完整。');
-  out.set(name,{size,crc,blob:blob.slice(start,start+size)});
+  const start=local+30+lh.getUint16(26,true)+lh.getUint16(28,true);if(start+compressed>cdOffset)throw new Error('备份文件不完整。');
+  out.set(name,{size,crc,method,blob:blob.slice(start,start+compressed)});
  }
  return out;
 }
-export async function readEntry(entry,{check=true}={}){const bytes=new Uint8Array(await entry.blob.arrayBuffer());if(check&&crc32(bytes)!==entry.crc)throw new Error('备份文件已损坏（校验不一致）。');return bytes;}
+export async function readEntry(entry,{check=true}={}){
+ let bytes;
+ if(entry.method===8){
+  const reader=entry.blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  bytes=new Uint8Array(entry.size);
+  let pos=0;
+  try{
+   while(true){
+    const {done,value}=await reader.read();if(done)break;
+    if(pos+value.length>bytes.length)throw Error('解压长度异常');
+    bytes.set(value,pos);pos+=value.length;
+   }
+  }finally{await reader.cancel();}
+  if(pos!==bytes.length)throw Error('文件不完整');
+ }else bytes=new Uint8Array(await entry.blob.arrayBuffer());
+ if(check&&crc32(bytes)!==entry.crc)throw new Error('备份文件已损坏（校验不一致）。');
+ return bytes;
+}

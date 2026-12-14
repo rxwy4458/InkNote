@@ -19,7 +19,7 @@ function postFields(s){
  '<label>主帖提纲<textarea name="starter" class="field-input" rows="5" maxlength="8000" placeholder="支持 Markdown 和公式">'+esc(s.starter)+'</textarea></label>';
 }
 const editors={paper:paperFields,post:postFields};
-export async function templateCenter({dialog,initial,submit,seed}) {
+export async function templateCenter({dialog,initial,submit,seed,manage}) {
  let saved=(await store.setting(KEY))||[];
  let current=structuredClone(seed||preset(initial)),selected=-1,busy=false;
  dialog(seed?'纸张样式':'新建文档','<section id="gnxt"></section>',{size:'mid',submit:()=>task(()=>submit(decode(encode(current))))});
@@ -41,7 +41,7 @@ export async function templateCenter({dialog,initial,submit,seed}) {
      '<div class="gt-list">'+button('reset',seed?'当前样式':'内置默认',selected===-1)+list+'</div>'+
      '<label>名称<input class="field-input" name="presetName" value="'+esc(current.name)+'" maxlength="64" required></label>'+
      (editors[m.editor]?.(s) || '<pre>'+esc(JSON.stringify(s,null,2))+'</pre>')+
-     '<div class="gt-row">'+button('save','另存模板')+(selected>=0?button('remove','移出模板库'):'')+'</div>'+
+     '<div class="gt-row">'+button('save','另存模板')+button('manage','导入与导出')+(selected>=0?button('remove','移出模板库'):'')+'</div>'+
      '<div class="gt-row"><output aria-live="polite">模板只保存样式或提纲</output><button type="submit">'+(seed?'应用到本页':'用模板新建')+'</button></div>';
    preview();
  }
@@ -74,6 +74,7 @@ export async function templateCenter({dialog,initial,submit,seed}) {
    if(!action)return;
    
    task(async()=>{
+     if(action==='manage')return manage();
      if(action==='save')return add(decode(encode(current)));
      if(action==='remove'){
        const list=saved.filter((_,i)=>i!==selected);

@@ -11,7 +11,6 @@ UTF-8 JSON，至多 65536 字节。根字段严格为 format（inknote.template�
 | module | settings | 约束 |
 | --- | --- | --- |
 | a4 | pattern、spacingMm、paper、ink | 有界 A4，移植基础纸纹 |
-| free | 上述四项及 margin、stamp | 左上为原点，向右下延伸，开关控制红线与新建日期 |
 | infinite | 上述四项及 margin | 双向连续平面，红线固定在世界坐标 |
 | discussion | order、starter | top 或 newest，提纲最多 8000 个 UTF-16 单元 |
 
@@ -19,7 +18,7 @@ pattern 取 none、lines、grid、dots。spacingMm 为 3–32 整数。paper 和
 
 ## 1.0 批量交换
 
-在偏好设置 → 模板管理中选取一个或多个文件，勾选后再导入。单选导出 .gnxt，多选导出 .gnxtpack。包是 UTF-8 JSON，格式为 {"format":"inknote.templates","version":1,"templates":[…]}，每项是完整的单模板对象。上限 100 项、4 MiB。两端先校验整个包再写入。新建菜单只提供内容类型。
+在选择模板 → 导入与导出中选取一个或多个文件，勾选后再导入。单选导出 .gnxt，多选导出 .gnxtpack。包是 UTF-8 JSON，格式为 {"format":"inknote.templates","version":1,"templates":[…]}，每项是完整的单模板对象。上限 100 项、4 MiB。两端先校验整个包再写入。新建菜单只提供内容类型。
 
 ## Android 扩展
 

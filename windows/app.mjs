@@ -1,3 +1,4 @@
+import {readPortable,writePortable,retireLegacy} from './portable.mjs';
 import {installGlass} from './lens.mjs';
 import {config,readConfig,restoreExtra,strokeOptions,shapePoints,polygonContains,toolbox} from './writing.mjs';
 import {installRuler} from './ruler.mjs';
@@ -25,7 +26,7 @@ import * as Native from './native.mjs';
 import {templateCenter} from './template-center.mjs';
 import {preset,instantiate,fromPage,applyStyle,restoreStyle,sortThreads} from './template-kit.mjs';
 import {extendPlane} from './infinite.mjs';
-export const APP_VERSION='1.1.6';
+export const APP_VERSION='1.2.0';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),view=$('#view'),modal=$('#modal'),modalForm=$('#modal-form');
@@ -72,7 +73,7 @@ function viewTitle(view){return Object.fromEntries(NAV_MAIN.map(([v,,l])=>[v,l])
 // Plugin icons: a Material Symbols name from the app's set, or an .svg file inside the plugin folder.
 function pIcon(name,pluginId,cls=''){if(typeof name==='string'&&/\.svg$/i.test(name)){const pl=P.plugin(pluginId);if(pl)return `<span class="icon icon-svg ${cls}" aria-hidden="true" style="--icon-url:url('${E(new URL(name,pl.base).href)}')"></span>`;}return icon(name||'plugin',cls);}
 function typeInfo(d){
- const t=P.docTypeOf(d);if(t)return {label:d.canvasType==='time'?'自由笔记':d.canvasType==='plain'?(d.pages[0]?.portable==='infinite'?'无限画布':d.pages[0]?.infinite?'自由笔记':'笔记本'):(d.kind==='ebook'&&d.format)||t.label,icon:t.icon,key:t.iconClass,pluginId:t.pluginId};
+ const t=P.docTypeOf(d);if(t)return {label:d.canvasType==='plain'?(d.pages[0]?.portable==='infinite'?'无限画布':'笔记本'):(d.kind==='ebook'&&d.format)||t.label,icon:t.icon,key:t.iconClass,pluginId:t.pluginId};
  const o=P.ownerOf(d);return {label:o?o.manifest.name:'旧版文档',icon:'plugin',key:'plugin',missing:true,owner:o};
 }
 function typeIcon(d,extra=''){const t=typeInfo(d);return `<span class="type-icon t-${t.key} ${extra}" aria-hidden="true">${pIcon(t.icon,t.pluginId)}</span>`;}
@@ -158,7 +159,7 @@ async function newNotebook(kind){
 }
 async function openTemplates(target=null,initial='a4') {
  const seed=target?fromPage(target,doc().title):undefined;
- await templateCenter({dialog,initial,seed,submit:async p=>{
+ await templateCenter({dialog,initial,seed,manage:()=>transfer(dialog,download),submit:async p=>{
    if(target){
      if(target!==page()||p.module!==seed.module)throw Error('请在对应的页面使用此模板');
      finishText();
@@ -178,7 +179,7 @@ async function openTemplates(target=null,initial='a4') {
  }});
 }
 function newChooser(anchor){
- const extra=P.menuItems().filter(m=>!['plain','time','discussion'].includes(m.id) && m.pluginId!=='reader');
+ const extra=P.menuItems().filter(m=>!['plain','discussion'].includes(m.id) && m.pluginId!=='reader');
  createMenu(anchor,extra.map((m,i)=>['plugin-'+i,m.icon,m.title]),id=>run(async()=>{
    if(id.startsWith('plugin-'))return extra[Number(id.slice(7))].run();
    if(id==='new-folder'||id==='import')return handlers[id]();
@@ -192,8 +193,8 @@ function newChooser(anchor){
  }));
 }
 async function showDocMenu(id){const d=S.docs.find(x=>x.id===id);if(!d)return;
- dialog(d.title,`<div class="menu-choices"><button type="button" data-menu="open">${icon('chevron')}打开</button><button type="button" data-menu="rename">${icon('edit')}重命名</button><button type="button" data-menu="favorite">${icon('star')}${d.favorite?'取消收藏':'收藏'}</button><button type="button" data-menu="move">${icon('folder')}移动到文件夹</button><button type="button" data-menu="backup">${icon('download')}<span>导出可编辑备份<small>.inknote 文件，保留原文、笔迹、图片和回复关系</small></span></button><div class="menu-sep"></div><button type="button" data-menu="delete" class="danger">${icon('trash')}删除笔记</button></div>`,{subtitle:`${typeInfo(d).label} · 创建于 ${formatTimestamp(d.createdAt)}${d.folder?' · '+d.folder:''}`});
- modal.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>run(async()=>{const action=b.dataset.menu;closeModal();if(action==='open')await openDoc(id);if(action==='rename')await renameDoc(id);if(action==='favorite'){d.favorite=!d.favorite;await store.save(d);if(!S.active)renderLibrary();else refreshTitle();toast(d.favorite?'已收藏':'已取消收藏');}if(action==='move')moveDoc(id);if(action==='backup')await exportBackup(d);if(action==='delete')deleteDoc(id);}));
+ dialog(d.title,`<div class="menu-choices"><button type="button" data-menu="open">${icon('chevron')}打开</button><button type="button" data-menu="rename">${icon('edit')}重命名</button><button type="button" data-menu="favorite">${icon('star')}${d.favorite?'取消收藏':'收藏'}</button><button type="button" data-menu="move">${icon('folder')}移动到文件夹</button>${portableButton(d,'menu')}<button type="button" data-menu="backup">${icon('download')}<span>导出可编辑备份<small>.inknote 文件，保留原文、笔迹、图片和回复关系</small></span></button><div class="menu-sep"></div><button type="button" data-menu="delete" class="danger">${icon('trash')}删除笔记</button></div>`,{subtitle:`${typeInfo(d).label} · 创建于 ${formatTimestamp(d.createdAt)}${d.folder?' · '+d.folder:''}`});
+ modal.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>run(async()=>{const action=b.dataset.menu;closeModal();if(action==='open')await openDoc(id);if(action==='rename')await renameDoc(id);if(action==='favorite'){d.favorite=!d.favorite;await store.save(d);if(!S.active)renderLibrary();else refreshTitle();toast(d.favorite?'已收藏':'已取消收藏');}if(action==='move')moveDoc(id);if(action==='portable')await exportPortable(d);if(action==='backup')await exportBackup(d);if(action==='delete')deleteDoc(id);}));
 }
 // Theme: Pixel-style colour presets, a custom seed colour, colour style and light/dark mode.
 function useTheme(next,persist=true){
@@ -1366,7 +1367,7 @@ async function download(data,name,mime){
 // Android: an export lands in 文档 › 墨页 (the Files app shows it); it can be sent on to another app right away.
 function savedDialog(file,uri){dialog('已保存到手机',`<p class="help-note">保存在「文档 › 墨页」文件夹里：<br><strong>${E(file)}</strong></p><p class="field-hint">可以在手机的「文件」应用里找到它，也可以现在发送到微信、网盘、邮件等应用。</p><div class="modal-actions"><button class="btn ghost" type="button" data-cancel>完成</button><button class="btn primary" type="button" id="saved-share">${icon('share')}发送…</button></div>`);$('#saved-share').onclick=()=>run(async()=>{closeModal();await Native.shareUri(uri,file);});}
 function filename(s){return s.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'').slice(0,100)||'InkNote';}
-function exportDialog(){finishText();const d=doc();dialog('导出',`<div class="menu-choices"><button type="button" data-export="pdf">${icon('file')}<span>导出 PDF<small>${d.kind==='pdf'?'保留原文和可检索文字，批注合并为图层':'无限画布按内容分成 A4 页导出'}</small></span></button><button type="button" data-export="backup">${icon('book')}<span>导出可编辑备份 · .inknote<small>包含原始文档、可编辑笔迹、图片与页面设置</small></span></button></div><p class="help-note">想继续修改笔迹，请保留 .inknote 备份；PDF 适合阅读与分享。</p>`);modal.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>run(async()=>{const type=b.dataset.export;closeModal();if(type==='backup')return exportBackup(doc());await doExport();}));}
+function exportDialog(){finishText();const d=doc();dialog('导出',`<div class="menu-choices">${portableButton(d,'export')}<button type="button" data-export="pdf">${icon('file')}<span>导出 PDF<small>${d.kind==='pdf'?'保留原文和可检索文字，批注合并为图层':'无限画布按内容分成 A4 页导出'}</small></span></button><button type="button" data-export="backup">${icon('book')}<span>导出可编辑备份 · .inknote<small>包含原始文档、可编辑笔迹、图片与页面设置</small></span></button></div><p class="help-note">想继续修改笔迹，请保留 .inknote 备份；PDF 适合阅读与分享。</p>`);modal.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>run(async()=>{const type=b.dataset.export;closeModal();if(type==='portable')return exportPortable(doc());if(type==='backup')return exportBackup(doc());await doExport();}));}
 async function doExport(){finishText();await flush();const d=doc();const btn=$('[data-action="export"]');if(btn)btn.disabled=true;toast('正在生成 PDF…');try{const copy=structuredClone(d);for(const q of copy.pages)q.annotations=displayAnns(q,copy);await decodePictures(copy.pages.flatMap(q=>q.annotations));const bytes=await exportPdf(copy,()=>{},{pdf:S.pdf,prepareRich});if(await download(bytes,filename(d.title)+'-批注.pdf','application/pdf'))toast('PDF 已导出');}finally{if(btn?.isConnected)btn.disabled=false;}}
 function toBase64(bytes){let s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s);}
 const BIG_BACKUP=48*1024*1024;
@@ -1377,6 +1378,16 @@ async function backupBlob(d){
  if(binary&&binary.byteLength>BIG_BACKUP)return writeZip([{name:'inknote.json',data:JSON.stringify({format:'inknote',version:2,document:copy,source:{entry:'source.bin',kind:d.kind,format:d.format||null,bytes:binary.byteLength}})},{name:'source.bin',data:new Uint8Array(binary)}]);
  const payload={format:'inknote',version:1,document:copy,pdf:d.kind==='pdf'&&binary?toBase64(new Uint8Array(binary)):null,source:d.kind==='ebook'&&binary?{format:d.format,base64:toBase64(new Uint8Array(binary))}:null};
  return new Blob([JSON.stringify(payload)],{type:'application/json'});
+}
+function portableButton(d,where){
+ if(d.kind==='ebook')return '';
+ const ext=d.pages[0]?.infinite?'.xcanvas':'.xnote';
+ return `<button type="button" data-${where}="portable">${icon('download')}<span>导出跨端副本 · ${ext}<small>可在 Android 和 Windows 打开。富文本按纯文字传递。</small></span></button>`;
+}
+async function exportPortable(d){
+ finishText();await flush();
+ const {blob,ext}=await writePortable(d,await store.binary(d.id));
+ if(await download(blob,filename(d.title)+ext,'application/octet-stream'))toast('已导出跨端副本');
 }
 async function exportBackup(d){const blob=await backupBlob(d);if(await download(blob,filename(d.title)+'.inknote','application/json'))toast('可编辑备份已导出');}
 async function readBackup(file){
@@ -1392,7 +1403,7 @@ async function readBackup(file){
 }
 async function importFiles(files){
  if(importing){toast('正在导入，请稍候');return;}importing=true;let last;const paired=new Set(),list=[...files].sort((a,b)=>(/\.inknote$/i.test(b.name)?1:0)-(/\.inknote$/i.test(a.name)?1:0));
- try{finishText();await flush();for(const f of list){if(paired.has(f))continue;try{if(f.size>1024*1024*1024)throw new Error('文件超过 1 GB，请先拆分再导入。');if(f.name.toLowerCase().endsWith('.inknote')){const {data,source}=await readBackup(f),mate=!source&&typeof data?.sourceFile==='string'?list.find(x=>x.name===data.sourceFile):null;if(mate)paired.add(mate);last=await importBackup(null,{data,source:mate?async()=>new Uint8Array(await mate.arrayBuffer()):source});}else{const imp=P.importerFor(f.name)||(f.type==='application/pdf'?P.importerFor('file.pdf'):null);if(!imp)throw new Error(unsupportedFile(f.name));const r=await imp.import(f);if(typeof r==='string')last=r;}}catch(e){failure(new Error(`${f.name}：${e.message}`));}}if(last){await openDoc(last);toast('导入完成，可以开始批注了');}}finally{importing=false;$('#file-input').value='';}}
+ try{finishText();await flush();for(const f of list){if(paired.has(f))continue;try{if(f.size>1024*1024*1024)throw new Error('文件超过 1 GB，请先拆分再导入。');if(/\.(xnote|xcanvas)$/i.test(f.name)){last=await importBackup(null,await readPortable(f));continue;}if(f.name.toLowerCase().endsWith('.inknote')){const {data,source}=await readBackup(f),mate=!source&&typeof data?.sourceFile==='string'?list.find(x=>x.name===data.sourceFile):null;if(mate)paired.add(mate);last=await importBackup(null,{data,source:mate?async()=>new Uint8Array(await mate.arrayBuffer()):source});}else{const imp=P.importerFor(f.name)||(f.type==='application/pdf'?P.importerFor('file.pdf'):null);if(!imp)throw new Error(unsupportedFile(f.name));const r=await imp.import(f);if(typeof r==='string')last=r;}}catch(e){failure(new Error(`${f.name}：${e.message}`));}}if(last){await openDoc(last);toast('导入完成，可以开始批注了');}}finally{importing=false;$('#file-input').value='';}}
 async function importPdf(file){
  toast('正在读取 '+file.name);const bytes=new Uint8Array(await file.arrayBuffer());const {pdf}=await readPdf(bytes,passwordPrompt);if(pdf.numPages>2000){await pdf.destroy();throw new Error('第一版最多支持 2000 页文档，请先拆分。');}
  const d={id:uid(),title:file.name.replace(/\.pdf$/i,''),kind:'pdf',color:'sand',folder:S.view.startsWith('folder:')?S.view.slice(7):'',createdAt:Date.now(),updatedAt:Date.now(),pages:[],lastPage:0};
@@ -1401,7 +1412,7 @@ async function importPdf(file){
 }
 async function importBackup(file,opts={}){
  const sync=!!opts.keepId,{data,source}=opts.data?opts:await readBackup(file);if(data.format!=='inknote'||!data.document||!Array.isArray(data.document.pages))throw new Error('不是有效的 InkNote 备份文件。');
- const raw=data.document;if(raw.kind==='discussion'&&raw.pages.length!==1)throw new Error('帖子备份必须是一页一个帖子。');if(typeof raw.title!=='string'||raw.pages.length<1||raw.pages.length>2000)throw new Error('备份内容无效。');
+ const raw=retireLegacy(data.document);if(raw.kind==='discussion'&&raw.pages.length!==1)throw new Error('帖子备份必须是一页一个帖子。');if(typeof raw.title!=='string'||raw.pages.length<1||raw.pages.length>2000)throw new Error('备份内容无效。');
  const numeric=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
  const color=v=>typeof v==='string'&&/^#[\da-f]{6}$/i.test(v);
  let count=0;
@@ -1415,7 +1426,7 @@ async function importBackup(file,opts={}){
  if(p.infinite&&p.sourceIndex!==null)throw new Error('无限画布不能引用 PDF 页面');
  return {...restoreStyle(p),id:uid(),infinite:!!p.infinite,reading:p.reading?validateReading(p.reading):undefined,timeCanvas:!!p.timeCanvas,nextFloorNumber:Number.isSafeInteger(p.nextFloorNumber)&&p.nextFloorNumber>0&&p.nextFloorNumber<1e9?p.nextFloorNumber:undefined,canvasCreatedAt:p.timeCanvas&&numeric(p.canvasCreatedAt,0,8e15)?p.canvasCreatedAt:Date.now(),comments:validateComments(p.comments,new Map(p.annotations.map((a,i)=>[a.id,annotations[i].id]))),sourceIndex:p.sourceIndex,width:p.width,height:p.height,template:['blank','ruled','grid','dot','guide'].includes(p.template)?p.template:'blank',guide:numeric(p.guide,0,2)?p.guide:0,title:typeof p.title==='string'?p.title.slice(0,120):undefined,spacing:SPACINGS.includes(p.spacing)?p.spacing:undefined,margin:p.margin===true||undefined,annotations,bookmark:!!p.bookmark,ext:extOf(p)};});
  if(sync&&typeof raw.folder==='string'&&raw.folder&&raw.folder.length<=420&&!S.folders.includes(raw.folder)){S.folders=expanded([...S.folders,raw.folder],[]);await store.setSetting('folders',S.folders);}
- const d={id:sync&&typeof raw.id==='string'&&/^[\w-]{8,64}$/.test(raw.id)?raw.id:uid(),title:raw.title.slice(0,160),kind:pages.some(p=>p.sourceIndex!==null)?'pdf':pages.some(p=>p.reading)?'ebook':raw.kind==='discussion'?'discussion':'notebook',format:typeof raw.format==='string'?raw.format.slice(0,16):undefined,canvasType:raw.kind==='discussion'?'discussion':raw.kind==='notebook'&&typeof raw.canvasType==='string'&&/^[a-z][\w-]{0,40}$/.test(raw.canvasType)&&raw.canvasType!=='discussion'?raw.canvasType:pages.some(p=>p.timeCanvas)?'time':'plain',color:['olive','sand','blue','pink'].includes(raw.color)?raw.color:'olive',folder:!sync?currentFolder():S.folders.includes(raw.folder)?raw.folder:'',favorite:!!raw.favorite,createdAt:(sync||raw.kind==='discussion')&&numeric(raw.createdAt,0,8e15)?raw.createdAt:Date.now(),updatedAt:sync&&numeric(raw.updatedAt,0,8e15)?raw.updatedAt:Date.now(),lastPage:0,pages};
+ const d={id:sync&&typeof raw.id==='string'&&/^[\w-]{8,64}$/.test(raw.id)?raw.id:uid(),title:raw.title.slice(0,160),kind:pages.some(p=>p.sourceIndex!==null)?'pdf':pages.some(p=>p.reading)?'ebook':raw.kind==='discussion'?'discussion':'notebook',format:typeof raw.format==='string'?raw.format.slice(0,16):undefined,canvasType:raw.kind==='discussion'?'discussion':raw.kind==='notebook'&&typeof raw.canvasType==='string'&&/^[a-z][\w-]{0,40}$/.test(raw.canvasType)&&raw.canvasType!=='discussion'?raw.canvasType:'plain',color:['olive','sand','blue','pink'].includes(raw.color)?raw.color:'olive',folder:!sync?currentFolder():S.folders.includes(raw.folder)?raw.folder:'',favorite:!!raw.favorite,createdAt:(sync||raw.kind==='discussion')&&numeric(raw.createdAt,0,8e15)?raw.createdAt:Date.now(),updatedAt:sync&&numeric(raw.updatedAt,0,8e15)?raw.updatedAt:Date.now(),lastPage:0,pages};
  if(d.kind==='discussion')ensureDiscussionFloors(d.pages[0]);
  const reuse=sync&&opts.keepBinary&&S.docs.some(x=>x.id===d.id);
  let bytes,pdf;if(pages.some(p=>p.sourceIndex!==null)&&!reuse){bytes=await source?.();if(!bytes)throw new Error(typeof data.sourceFile==='string'?`这是「${data.sourceFile}」的批注文件，请把它和原文件一起选择导入，或放进笔记库文件夹。`:'备份缺少原始 PDF。');if(!sync){({pdf}=await readPdf(bytes,passwordPrompt));for(const p of pages){if(p.sourceIndex===null)continue;if(p.sourceIndex>=pdf.numPages){await pdf.destroy();throw new Error('备份页面与原始 PDF 不匹配。');}const v=(await pdf.getPage(p.sourceIndex+1)).getViewport({scale:1});if(Math.abs(v.width-p.width)>1||Math.abs(v.height-p.height)>1){await pdf.destroy();throw new Error('备份页面尺寸不匹配。');}}}}
@@ -1432,7 +1443,7 @@ function showHelp(){
  const rows=[['画笔 · 荧光笔 · 橡皮擦',keys('P','H','E')],['文字 · 矩形 · 套索',keys('T','R','L')],['拖动浏览 · 插入批注',keys('V','C')],['撤销 · 重做',keys('Ctrl Z','Ctrl Shift Z')],['保存',keys('Ctrl S')],['文档内查找 · 搜索笔记',keys('Ctrl F','Ctrl K')],['导出 PDF',keys('Ctrl Shift E')],['缩放页面',keys('Ctrl 滚轮')],['翻页',keys('PageUp','PageDown')],['复制 · 剪切 · 粘贴所选',keys('Ctrl C','Ctrl X','Ctrl V')],['复制一份 · 全选',keys('Ctrl D','Ctrl A')],['删除所选内容',keys('Delete')],['切换整笔 / 局部擦除',keys('E','再按 E')],['分屏打开另一本',keys('Ctrl \\')],['完成文字 · 发送回复',keys('Ctrl Enter')]];
  dialog('快捷键与帮助',`<div class="shortcut-list">${rows.map(([a,b])=>`<div class="menu-row"><span>${a}</span><span class="keys">${b}</span></div>`).join('')}</div><div class="help-grid"><div><strong>${icon('pen')}书写</strong><p>开启「仅用笔」后只有触控笔能书写，手指用于滚动。画笔会随笔压变化粗细。</p></div><div><strong>${icon('lasso')}套索</strong><p>框出内容后可拖动、复制、粘贴或删除；双击文字直接修改。</p></div><div><strong>${icon('title')}页面标题</strong><p>在页面顶部写标题，日期和时间显示在标题下方。第 1 页的标题会同步成笔记名称。</p></div><div><strong>${icon('split')}分屏</strong><p>点击顶栏的分屏按钮，在右侧打开另一本笔记，两边各自编辑、各自保存。</p></div><div><strong>${icon('eraser')}橡皮擦</strong><p>「整笔」碰到就删除整条笔迹；「局部」只擦掉经过的部分。</p></div><div><strong>${icon('comment')}批注与帖子</strong><p>批注固定在页面或笔迹上；帖子一页一帖，可多楼层、逐层回复。</p></div><div><strong>${icon('shield')}保存</strong><p>笔记自动保存在本机。左下角「笔记库文件夹」可以选一个文件夹（网盘同步文件夹、U 盘都行），全部笔记会以普通文件放在里面，和侧边栏一致；复制进去的 PDF、电子书会自动导入。</p></div></div>`);
 }
-async function settings(){const storage=await navigator.storage?.estimate?.().catch(()=>({}));const used=(storage?.usage||0)/1024/1024;dialog('偏好设置',`<button id="gx-manage" type="button"><strong>模板管理</strong><span>导入与导出　›</span></button><div class="settings-section"><label class="switch setting-switch"><input type="checkbox" id="setting-pen" role="switch" ${S.penOnly?'checked':''}><span class="switch-track" aria-hidden="true"></span><span class="switch-label"><strong>仅允许触控笔书写</strong><small>${NATIVE?'开启后手指只用来滚动和缩放；关闭时一指书写，两指滚动和缩放。第一次用触控笔时会自动开启。':'手指用于滚动和缩放；关闭时鼠标、触控笔和手指都可以书写。'}</small></span></label></div><div class="field-label">翻页方式</div>${scrollModeChoice(S.scrollMode)}<p class="field-hint">连续滚动：页面上下相连，像 PDF 阅读器一样一直滚下去。单页翻页：一次显示一页，滚到页面底部再滚动就翻到下一页。</p><div class="field-label">书写工具栏位置</div>${dockChoice(S.toolbarDock)}<p class="field-hint">也可以直接拖动工具栏左端的把手，放到页面的任意一边。</p><div class="field-label">本机笔记</div><div class="storage-meter" style="--amount:${Math.min(100,Math.max(1,(storage?.usage||0)/(storage?.quota||1)*100))}%"><span></span></div><p class="storage-text">${S.docs.length} 本笔记 · 已使用约 ${used.toFixed(1)} MB</p>${NATIVE?'<p class="help-note">笔记保存在这台设备的应用数据中。<strong>卸载墨页会同时删除这些笔记</strong>：换手机或卸载之前，请先在「导入导出」里一键导出全部笔记。</p>':'<p class="help-note">笔记保存在这台电脑的应用数据中，同时可以在「笔记库文件夹」里放一份普通文件。换电脑时，在新电脑上选同一个文件夹即可。</p>'}<div class="menu-choices"><button type="button" id="settings-theme">${glyph('palette')}配色与外观</button><button type="button" id="settings-exchange">${icon('folder')}${NATIVE?'<span>导入导出<small>一键导出全部笔记（.zip），或导入 .inknote 备份和导出的压缩包</small></span>':'<span>笔记库文件夹<small>笔记以普通文件放在你选的文件夹里，和侧边栏一致；复制进去的文件自动导入</small></span>'}</button><button type="button" id="settings-converter">${icon('reading')}<span>选择 Calibre 转换组件<small>用于 MOBI、AZW3、RTF 等格式；需先在本机安装 Calibre</small></span></button><button type="button" id="settings-help">${icon('help')}<span>快捷键与使用帮助</span></button></div>${actions('保存设置')}`,{submit:async f=>{S.penOnly=$('#setting-pen').checked;await store.setSetting('penOnly',S.penOnly);setToolbarDock(f.get('dock'));setScrollMode(f.get('scrollMode'),{quiet:true});closeModal();if(S.active&&$('#pen-only')){$('#pen-only').checked=S.penOnly;updateTouch();}toast('设置已保存');}});$('#gx-manage').onclick=()=>run(()=>transfer(dialog,download));$('#settings-help').onclick=showHelp;$('#settings-theme').onclick=themeDialog;$('#settings-exchange').onclick=()=>run(async()=>{closeModal();await exchangeDialog();});$('#settings-converter').onclick=()=>run(async()=>{if(!window.desktop?.chooseConverter)throw new Error('请在独立桌面版中选择 Calibre 的 ebook-convert.exe');const r=await window.desktop.chooseConverter();if(r?.error)throw new Error(r.error);if(r?.selected)toast('Calibre 转换组件已设置');});}
+async function settings(){const storage=await navigator.storage?.estimate?.().catch(()=>({}));const used=(storage?.usage||0)/1024/1024;dialog('偏好设置',`<div class="settings-section"><label class="switch setting-switch"><input type="checkbox" id="setting-pen" role="switch" ${S.penOnly?'checked':''}><span class="switch-track" aria-hidden="true"></span><span class="switch-label"><strong>仅允许触控笔书写</strong><small>${NATIVE?'开启后手指只用来滚动和缩放；关闭时一指书写，两指滚动和缩放。第一次用触控笔时会自动开启。':'手指用于滚动和缩放；关闭时鼠标、触控笔和手指都可以书写。'}</small></span></label></div><div class="field-label">翻页方式</div>${scrollModeChoice(S.scrollMode)}<p class="field-hint">连续滚动：页面上下相连，像 PDF 阅读器一样一直滚下去。单页翻页：一次显示一页，滚到页面底部再滚动就翻到下一页。</p><div class="field-label">书写工具栏位置</div>${dockChoice(S.toolbarDock)}<p class="field-hint">也可以直接拖动工具栏左端的把手，放到页面的任意一边。</p><div class="field-label">本机笔记</div><div class="storage-meter" style="--amount:${Math.min(100,Math.max(1,(storage?.usage||0)/(storage?.quota||1)*100))}%"><span></span></div><p class="storage-text">${S.docs.length} 本笔记 · 已使用约 ${used.toFixed(1)} MB</p>${NATIVE?'<p class="help-note">笔记保存在这台设备的应用数据中。<strong>卸载墨页会同时删除这些笔记</strong>：换手机或卸载之前，请先在「导入导出」里一键导出全部笔记。</p>':'<p class="help-note">笔记保存在这台电脑的应用数据中，同时可以在「笔记库文件夹」里放一份普通文件。换电脑时，在新电脑上选同一个文件夹即可。</p>'}<div class="menu-choices"><button type="button" id="settings-theme">${glyph('palette')}配色与外观</button><button type="button" id="settings-exchange">${icon('folder')}${NATIVE?'<span>导入导出<small>一键导出全部笔记（.zip），或导入 .inknote 备份和导出的压缩包</small></span>':'<span>笔记库文件夹<small>笔记以普通文件放在你选的文件夹里，和侧边栏一致；复制进去的文件自动导入</small></span>'}</button><button type="button" id="settings-converter">${icon('reading')}<span>选择 Calibre 转换组件<small>用于 MOBI、AZW3、RTF 等格式；需先在本机安装 Calibre</small></span></button><button type="button" id="settings-help">${icon('help')}<span>快捷键与使用帮助</span></button></div>${actions('保存设置')}`,{submit:async f=>{S.penOnly=$('#setting-pen').checked;await store.setSetting('penOnly',S.penOnly);setToolbarDock(f.get('dock'));setScrollMode(f.get('scrollMode'),{quiet:true});closeModal();if(S.active&&$('#pen-only')){$('#pen-only').checked=S.penOnly;updateTouch();}toast('设置已保存');}});$('#settings-help').onclick=showHelp;$('#settings-theme').onclick=themeDialog;$('#settings-exchange').onclick=()=>run(async()=>{closeModal();await exchangeDialog();});$('#settings-converter').onclick=()=>run(async()=>{if(!window.desktop?.chooseConverter)throw new Error('请在独立桌面版中选择 Calibre 的 ebook-convert.exe');const r=await window.desktop.chooseConverter();if(r?.error)throw new Error(r.error);if(r?.selected)toast('Calibre 转换组件已设置');});}
 async function newDiscussion(initial={}){
  let images=[],reading=false;
  dialog('新建帖子',`<label class="field-label" for="post-title">标题</label><input class="field-input" name="title" id="post-title" maxlength="160" required placeholder="这一页想记录什么？" autocomplete="off"><label class="field-label" for="post-body">主楼 · 1楼</label><textarea class="field-input" name="body" id="post-body" rows="6" maxlength="20000" placeholder="写下正文。发表后可以继续发 2 楼、3 楼，或逐层回复。" required></textarea><div class="compose-image-row"><label class="btn tonal small" for="post-image-files">${icon('image')}添加图片</label><input id="post-image-files" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple><span class="field-hint">最多 12 张，显示为正方形缩略图，点击看原图</span></div><div class="comment-images" id="post-images-preview"></div><p class="help-note">每个帖子单独占一页，创建日期和时间自动记录。</p>${actions('发表帖子')}`,{submit:async f=>{
@@ -1446,7 +1457,7 @@ async function newDiscussion(initial={}){
 }
 function renderDiscussion(){
  extUnmount();const d=doc();S.commentsOpen=true;queueMicrotask(placeToolbar);
- view.innerHTML=`<main class="editor discussion-app">${titlebar(['discussion-home','返回文档'],`<button class="icon-btn" data-action="undo" title="撤销 (Ctrl Z)" aria-label="撤销">${icon('undo')}</button><button class="icon-btn" data-action="redo" title="重做 (Ctrl Shift Z)" aria-label="重做">${icon('redo')}</button><button class="icon-btn" data-action="discussion-backup" title="导出 .inknote 备份 (Ctrl Shift E)" aria-label="导出备份">${icon('download')}</button><button class="btn primary" data-action="new-discussion">${icon('plus')}<span class="btn-label">新建帖子</span></button>`)}
+ view.innerHTML=`<main class="editor discussion-app">${titlebar(['discussion-home','返回文档'],`<button class="icon-btn" data-action="undo" title="撤销 (Ctrl Z)" aria-label="撤销">${icon('undo')}</button><button class="icon-btn" data-action="redo" title="重做 (Ctrl Shift Z)" aria-label="重做">${icon('redo')}</button><button class="icon-btn" data-action="discussion-backup" title="导出跨端副本或备份" aria-label="导出备份">${icon('download')}</button><button class="btn primary" data-action="new-discussion">${icon('plus')}<span class="btn-label">新建帖子</span></button>`)}
  <div class="discussion-scroll" id="discussion-scroll"><div class="discussion-column">
   <div class="discussion-intro"><div class="post-kicker"><span class="kicker-icon">${icon('post')}</span><span>帖子</span><span aria-hidden="true">·</span><time datetime="${new Date(d.createdAt).toISOString()}">创建于 ${E(formatTimestamp(d.createdAt))}</time>${d.folder?`<span aria-hidden="true">·</span><span>${E(d.folder)}</span>`:''}</div>
    <h1 data-action="rename" tabindex="0" role="button" title="点击重命名">${E(d.title)}</h1>
@@ -1462,7 +1473,7 @@ function revealComment(el){if(!el)return;el.scrollIntoView({block:'nearest'});co
 function newDiscussionThread(){if(doc()?.kind==='discussion'){if(S.commentImagesBusy){toast('图片正在准备，请稍候');return;}const previous=S.commentDraft;S.commentDraft=discussionDraft(page());if(previous?.pageId===page().id){S.commentDraft.text=$('#comment-composer')?.value??previous.text??'';S.commentDraft.images=previous.images||[];}S.commentFocus=true;renderComments();$('#comment-composer')?.scrollIntoView({block:'center',behavior:'smooth'});return;}const v=page().infinite?S.viewport:null;startThreadAt({x:(v?.x||0)+46,y:(v?.y||0)+110});}
 function makeCanvasPage(template,infinite=true,kind='plain',{spacing='standard',margin,title=''}={}){
  const p=infinite?newInfinitePage(template):newPage(template);p.comments=[];p.title=title;p.spacing=SPACINGS.includes(spacing)?spacing:'standard';p.margin=margin===undefined?template==='ruled'||template==='grid':!!margin;
- const ct=P.canvasType(kind);if(ct){try{ct.initPage?.(p);ct.page?.init(p);}catch(e){console.error('canvas type',e);}}else if(kind==='time'){p.timeCanvas=true;p.canvasCreatedAt=Date.now();}return p;
+ const ct=P.canvasType(kind);if(ct){try{ct.initPage?.(p);ct.page?.init(p);}catch(e){console.error('canvas type',e);}}return p;
 }
 function drawCommentPins(ctx,p){
  ctx.save();const all=roots(p);all.forEach((root,i)=>{
@@ -1705,7 +1716,7 @@ function refreshSelectionBar(){const sizeButton=$('[data-action=picture-size]');
 function spacingChoice(value='standard',name='spacing'){return `<div class="segmented" role="radiogroup" aria-label="线距">${[['narrow','窄'],['standard','标准'],['wide','宽']].map(([v,l])=>`<label><input type="radio" name="${name}" value="${v}" ${v===value?'checked':''}><span>${icon('check')}${l}</span></label>`).join('')}</div>`;}
 function pageSetupDialog(){
  const p=page();if(!titleEditable(p)){toast('PDF 和电子书页面不能更改纸张样式',true);return;}
- if(p.portable || (p.infinite && !p.ext && ['plain','time'].includes(doc().canvasType||'plain')))return openTemplates(p);
+ if(p.portable || (p.infinite && !p.ext && (doc().canvasType||'plain')==='plain'))return openTemplates(p);
  let template=p.template;
  dialog('纸张样式',`<div class="field-label">内页样式</div>${templateChoices(template)}<div class="field-label">线距（横线、方格、点阵的间距）</div>${spacingChoice(p.spacing||'standard')}
  <div class="settings-section"><label class="switch setting-switch"><input type="checkbox" name="margin" role="switch" ${p.margin?'checked':''}><span class="switch-track" aria-hidden="true"></span><span class="switch-label"><strong>左侧边距线</strong><small>像笔记本纸张那样，在左侧画一条竖向基准线，方便对齐书写。</small></span></label></div>
@@ -2333,7 +2344,7 @@ function extCall(name){const d=S.active?doc():null,p=d?page():null;if(!p||d.kind
 function extUnmount(){const m=mountedExt;mountedExt=null;if(m?.unmount){try{m.unmount();}catch(e){console.error('plugin unmount',e);}}}
 function displayAnns(q,d=doc()){const ext=P.pageExtension(d);if(ext?.displayAnnotations&&q.ext?.[ext.key]){try{const list=ext.displayAnnotations(q);if(Array.isArray(list))return list;}catch(e){console.error('plugin displayAnnotations',e);}}return q.annotations;}
 function unsupportedFile(name){return '无法读取此文件格式 '+name;}
-function refreshAccept(){const input=$('#file-input');if(!input)return;if(NATIVE){input.removeAttribute('accept');return;}const exts=new Set(['inknote']);for(const i of P.importers())for(const e of i.extensions)exts.add(e);input.accept=[...exts].map(e=>'.'+e).join(',');}
+function refreshAccept(){const input=$('#file-input');if(!input)return;if(NATIVE){input.removeAttribute('accept');return;}const exts=new Set(['inknote','xnote','xcanvas']);for(const i of P.importers())for(const e of i.extensions)exts.add(e);input.accept=[...exts].map(e=>'.'+e).join(',');}
 function copyText(text){const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();return ok;}
 function pluginMenu(title,items,{subtitle=''}={}){
  dialog(title,`<div class="menu-choices">${items.map((it,i)=>it.separator?'<div class="menu-sep"></div>':`<button type="button" data-menu-item="${i}" class="${it.danger?'danger':''}" ${it.disabled?'disabled':''}>${icon(it.icon||'chevron')}<span>${E(it.label)}${it.sub?`<small>${E(it.sub)}</small>`:''}</span></button>`).join('')}</div>`,{subtitle});
@@ -2364,7 +2375,7 @@ const pluginServices={
 };
 const makeApi=p=>P.createApi(p,pluginServices);
 async function loadPlugins(){
- const sources=['time-canvas','plain-canvas','matrix-canvas','discussion','reader'].map(id=>({id,base:new URL(`${BUILTIN_DIR}${id}/`,location.href).href,source:'builtin'}));
+ const sources=['plain-canvas','matrix-canvas','discussion','reader'].map(id=>({id,base:new URL(`${BUILTIN_DIR}${id}/`,location.href).href,source:'builtin'}));
  pluginState={};
  await P.discover(sources,pluginState,APP_VERSION);await P.activateAll(makeApi);
  pluginsReady=true;refreshAccept();
@@ -2412,7 +2423,7 @@ const handlers={
  'layout':b=>{S.list=b.dataset.value==='list';renderLibrary();},
  'open':b=>openDoc(b.dataset.id), 'tab':b=>openDoc(b.dataset.id),
  'close-tab':async b=>{const id=b.dataset.id,idx=S.tabs.indexOf(id);S.tabs=S.tabs.filter(x=>x!==id);if(id===S.active){const next=S.tabs[Math.min(idx,S.tabs.length-1)];if(next)await openDoc(next);else await goHome();}else refreshTitle();},
- 'discussion-home':async()=>{await goHome();},'home':goHome,'new-discussion':newDiscussion,'new-discussion-thread':newDiscussionThread,'discussion-backup':()=>exportBackup(doc()), 'new':b=>newNotebook(b.dataset.value), 'gx-sidebar':()=>view.classList.toggle('gx-compact'),'new-chooser':newChooser,'theme':themeDialog, 'import':()=>$('#file-input').click(),
+ 'discussion-home':async()=>{await goHome();},'home':goHome,'new-discussion':newDiscussion,'new-discussion-thread':newDiscussionThread,'discussion-backup':()=>showDocMenu(doc().id), 'new':b=>newNotebook(b.dataset.value), 'gx-sidebar':()=>view.classList.toggle('gx-compact'),'new-chooser':newChooser,'theme':themeDialog, 'import':()=>$('#file-input').click(),
  'new-folder':()=>addFolder(currentFolder()),
  'folder-menu':b=>folderMenu(b.dataset.value),
  'folder-fold':b=>{const p=b.dataset.value;S.folded.has(p)?S.folded.delete(p):S.folded.add(p);renderLibrary();},
@@ -2504,7 +2515,7 @@ async function loadToolSettings(){const saved=await store.setting('inkOptions');
 // The right-hand split pane is this same page in an iframe, opened with ?pane=split&doc=ID.
 async function initEmbedded(){
  document.body.classList.add('embedded');try{if(window.parent.desktop)document.body.classList.add('caption-space');}catch{}
- try{S.docs=await store.all();S.folders=expanded(await store.setting('folders')||[],S.docs);S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
+ try{S.docs=(await store.all()).map(retireLegacy);S.folders=expanded(await store.setting('folders')||[],S.docs);S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
   window.__inknoteEmbed={docId:EMBED_DOC,flush:async()=>{finishText();await flush();},theme:t=>useTheme(t,false),applyTools:st=>applyTools(st),globalTools:on=>document.body.classList.toggle('global-tools',!!on)};
   await loadPlugins();
   if(!S.docs.some(d=>d.id===EMBED_DOC))throw new Error('这本笔记已不存在。');
@@ -2518,7 +2529,7 @@ async function init(){
  if(EMBED)return initEmbedded();
  window.__inknoteHost={toolsChanged:st=>applyTools(st),toolState:()=>toolState(),hasToolbar:()=>!!document.querySelector('.toolbar.global'),download:(bytes,name,mime)=>download(bytes,name,mime),closeSplit:()=>run(closeSplit),swapSplit:()=>run(swapSplit),docSaved:id=>{scheduleSync('save',3000);return run(()=>reloadDoc(id));},toast:(m,e)=>toast(m,e)};
  view.innerHTML='<div class="boot"><img class="brand-logo boot-logo" src="icon.svg" alt="" aria-hidden="true"><p>正在打开墨页…</p></div>';
- try{S.docs=await store.all();S.folders=expanded(await store.setting('folders')||[],S.docs);S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
+ try{S.docs=(await store.all()).map(retireLegacy);S.folders=expanded(await store.setting('folders')||[],S.docs);S.penOnly=await store.setting('penOnly')||false;await loadToolSettings();useTheme(await store.setting('theme')||(NATIVE?DEFAULT_THEME:{...DEFAULT_THEME,preset:'ocean',seed:'#1b6ef3'}),false);
   await loadPlugins();
   if(!await store.setting('initialized')){const guide=makeGuide(),learning={id:uid(),title:'每周学习计划',kind:'notebook',color:'sand',folder:'',createdAt:Date.now(),updatedAt:Date.now()-300000,lastPage:0,pages:[makeCanvasPage('ruled',false,'plain',{title:'每周学习计划'}),makeCanvasPage('ruled',false,'plain')]},ideas={id:uid(),title:'灵感与随记',kind:'notebook',color:'blue',folder:'',createdAt:Date.now(),updatedAt:Date.now()-3600000,lastPage:0,pages:[makeCanvasPage('dot',false,'plain',{title:'灵感与随记'})]};
     learning.pages[0].annotations=[{id:uid(),type:'text',x:52,y:106,size:14,w:400,h:140,color:'#5f5a68',text:'这一周，给自己一点专注的时间。\n\n周一 / 阅读并整理一份课件\n\n周三 / 写下三个值得追问的问题\n\n周五 / 回顾本周的收获与想法'}];

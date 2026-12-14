@@ -21,7 +21,7 @@ for(const [id] of modules) test('portable preset: '+id,async()=>{
    assert.deepEqual(fromPage(q,p.name),p);
    assert.equal(restoreStyle(q).portable,id);
    assert.equal(spacingStep(q),p.settings.spacingMm*72/25.4);
-   assert.throws(()=>applyStyle(q,preset(id==='a4'?'free':'a4')));
+   assert.throws(()=>applyStyle(q,preset(id==='a4'?'infinite':'a4')));
    q.annotations.push({type:'rect',x:20,y:25,w:44,h:10});
    extendPlane(q,2048,2048);
    assert.equal(q.annotations[0].x,id==='infinite'?2068:20);
@@ -31,9 +31,9 @@ for(const [id] of modules) test('portable preset: '+id,async()=>{
  }
 });
 test('reject foreign fields, unrecognized versions and unsafe sizes',()=>{
- for(const item of [{...preset('a4'),version:2},{...preset('free'),module:'infinite'},preset('discussion','bad',{order:'top',starter:'',pattern:'none'}),preset('a4','')])assert.throws(()=>encode(item));
+ for(const item of [{...preset('a4'),version:2},{...preset('infinite'),module:'free'},preset('discussion','bad',{order:'top',starter:'',pattern:'none'}),preset('a4','')])assert.throws(()=>encode(item));
  for(const change of [{pattern:'guide'},{width:100},{spacingMm:0},{spacingMm:3.2},{paper:'#00111111'},{stamp:'false'},{originY:0}]){
-   const p=preset('free');Object.assign(p.settings,change);assert.throws(()=>encode(p));
+   const p=preset('infinite');Object.assign(p.settings,change);assert.throws(()=>encode(p));
  }
  assert.throws(()=>decode(' '.repeat(65537)));
  assert.throws(()=>decode(encode(preset('infinite'))+'{}'));

@@ -70,9 +70,8 @@ body #modal{background:var(--gx-bg);color:var(--gx-ink);border-radius:19px;box-s
 body #modal::backdrop{background:#11294145;backdrop-filter:blur(3px)}
 #modal:has(#gnxt) .modal-head{background:none;padding:0;color:var(--gx-ink)}
 #modal:has(#gnxt) .modal-head .icon-btn{color:var(--gx-blue)}
-#gx-manage,.gx-transfer-head,.gx-checks label{display:flex;width:100%;align-items:center;gap:12px;justify-content:space-between;padding:14px 4px}
-#gx-manage{background:var(--gx-side);padding:14px 16px;border-radius:11px;margin:8px 0 20px}
-#gx-manage span,.gx-transfer-head button:not(.primary){color:var(--gx-blue)}
+.gx-transfer-head,.gx-checks label{display:flex;width:100%;align-items:center;gap:12px;justify-content:space-between;padding:14px 4px}
+.gx-transfer-head button:not(.primary){color:var(--gx-blue)}
 .gx-switch button{flex:1;padding:8px;border-radius:7px;font-weight:600}
 .gx-checks{max-height:37vh;overflow:auto;border-block:1px solid var(--gx-line)}
 .gx-checks label{cursor:pointer;justify-content:flex-start;overflow-wrap:anywhere}

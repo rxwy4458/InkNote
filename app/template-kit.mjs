@@ -22,21 +22,20 @@ function paper(title, defaults, createPage) {
       check(Number.isInteger(s.spacingMm) && s.spacingMm >= 3 && s.spacingMm <= 32, '间距为 3 到 32 毫米的整数');
       check(typeof s.paper === 'string' && /^#ff[\da-f]{6}$/i.test(s.paper));
       check(typeof s.ink === 'string' && color.test(s.ink));
-      for (const k of ['stamp','margin']) if (k in defaults) check(typeof s[k] === 'boolean');
+      for (const k of ['margin']) if (k in defaults) check(typeof s[k] === 'boolean');
     },
     create(p, folder, now) {
       const page = createPage(p.settings, now);
       applyStyle(page,p,now);
       if (p.module !== 'infinite') page.title=p.name;
       page.comments=[];
-      return {id:uid(), title:p.name, kind:'notebook', canvasType:page.timeCanvas?'time':'plain',
+      return {id:uid(), title:p.name, kind:'notebook', canvasType:'plain',
         color:'blue', folder, createdAt:now, updatedAt:now, lastPage:0, pages:[page]};
     }
   };
 }
 export const modules = new Map([
   ['a4', paper('A4 笔记', {...basic}, ()=>newPage('blank'))],
-  ['free', paper('自由笔记', {...basic,pattern:'none',margin:false,stamp:true}, ()=>newInfinitePage('blank'))],
   ['infinite', paper('无限画布', {...basic,pattern:'grid',spacingMm:5,margin:false}, ()=>{
     const p=newInfinitePage('blank');
     p.originX=0;
@@ -84,27 +83,24 @@ export function applyStyle(page,p,now=Date.now()) {
   page.paper=s.paper;
   page.ink=s.ink;
   if ('margin' in s) page.margin=s.margin;
-  if ('stamp' in s) {
-    page.timeCanvas=s.stamp;
-    page.canvasCreatedAt??=now;
-  }
+
 }
 export function fromPage(page,name) {
-  const id=page.portable || (page.infinite?'free':'a4');
+  const id=page.portable || (page.infinite?'infinite':'a4');
   const s={...modules.get(id).defaults};
   s.pattern=[...patterns].find(([,v])=>v===page.template)?.[0] || 'none';
   s.spacingMm=page.spacingMm || Math.max(3,Math.min(32,Math.round(spacingStep(page)*25.4/72)||8));
   s.paper=page.paper || s.paper;
   s.ink=page.ink || s.ink;
   if ('margin' in s) s.margin=!!page.margin;
-  if ('stamp' in s) s.stamp=!!page.timeCanvas;
+
   return preset(id,name.slice(0,64),s);
 }
 export function restoreStyle(p) {
   const a={};
   if (['top','newest'].includes(p.commentOrder)) a.commentOrder=p.commentOrder;
   if (!p.portable || p.sourceIndex!==null || p.reading || p.ext || !patternsHas(p.template)) return a;
-  if (!(p.infinite?['free','infinite']:['a4']).includes(p.portable)) return a;
+  if (!(p.infinite?['infinite']:['a4']).includes(p.portable)) return a;
   const data=fromPage(p,'恢复').settings;
   modules.get(p.portable).validate(data);
   Object.assign(a,{portable:p.portable,paper:data.paper,ink:data.ink,spacingMm:data.spacingMm});

@@ -20,13 +20,13 @@ export function glyph(id){
  return Object.hasOwn(paths,id)?'<svg aria-hidden="true" class="gx-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(id==='more'?3.6:1.8)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>':icon(id);
 }
 const btn=(action,ic,label,value='')=>'<button type="button" class="gx-action" data-action="'+action+'" data-value="'+E(value)+'" title="'+E(label)+'" aria-label="'+E(label)+'">'+glyph(ic)+'</button>';
-const symbol={plain:'book',time:'clock',discussion:'post',matrix:'matrix',all:'home',recent:'clock',favorites:'star'};
+const symbol={plain:'book',discussion:'post',matrix:'matrix',all:'home',recent:'clock',favorites:'star'};
 function entry(d,detail,kind,relative){
  const sheet=d.pages[0]||{};
- const style=d.kind==='discussion'?'post':d.kind==='pdf'?'pdf':d.kind==='ebook'?'read':sheet.portable==='infinite'?'plane':sheet.infinite?'free':'bound';
+ const style=d.kind==='discussion'?'post':d.kind==='pdf'?'pdf':d.kind==='ebook'?'read':sheet.portable==='infinite'?'plane':'bound';
  const texture=['ruled','grid','dot'].includes(sheet.template)?sheet.template:'blank';
  const hue={olive:'#458474',pink:'#bc647c',sand:'#bd8445',blue:'#3669ab'}[d.color]||'#426793';
- const mark=style==='post'?'post':style==='plane'?'grid':style==='free'?'draw':style==='pdf'?'file':'book';
+ const mark=style==='post'?'post':style==='plane'?'grid':style==='pdf'?'file':'book';
  return `<article tabindex="0" role="button" data-action="open" data-id="${E(d.id)}" aria-label="打开 ${E(d.title)}" class="gx-record">
  <div class="gx-cover gx-${style} gx-${texture}" style="--hue:${hue}">
  ${d.favorite?'<i>★</i>':''}<span>${glyph(mark)}<strong>${E(d.title)}</strong></span></div>
@@ -73,7 +73,7 @@ export function library({state:s,items,matches,nav,inView,title,typeInfo,relativ
 export function createMenu(anchor,extras,select){
  const menu=document.createElement('div');
  menu.className='gx-popover';menu.popover='auto';menu.setAttribute('role','menu');
- const choices=[['a4','edit','新建笔记本'],['quick','file','快速笔记'],['free','draw','自由笔记画布'],['discussion','post','新建讨论帖'],['infinite','grid','新建画布'],...extras,['import','upload','导入 PDF 或其他文件'],['new-folder','folder','新建文件夹']];
+ const choices=[['a4','edit','新建笔记本'],['quick','file','快速笔记'],['discussion','post','新建讨论帖'],['infinite','grid','新建画布'],...extras,['import','upload','导入跨端笔记、PDF 或电子书'],['new-folder','folder','新建文件夹']];
  choices.forEach(([id,ic,title])=>{
    const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');
    b.dataset.create=id;b.innerHTML=glyph(ic)+E(title);
