@@ -107,9 +107,11 @@ internal fun TemplateCenter(
     val store = remember { context.getSharedPreferences("template-shelf-v1", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var revision by remember { mutableIntStateOf(0) }
+    var transfer by remember { mutableStateOf(false) }
+    if (transfer) TemplateTransfer { transfer = false; revision++ }
     val saved = remember(revision) { store.all.mapNotNull { (id, raw) ->
         runCatching { id to Preset.decode(raw as String) }.getOrNull()
-    }.sortedBy { it.second.name } }
+    }.filter { it.second.module != FreeModule }.sortedBy { it.second.name } }
     var chosen by remember { mutableStateOf(seed ?: Preset("横线笔记", A4Module, A4Module.defaults)) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf("") }
@@ -146,13 +148,14 @@ internal fun TemplateCenter(
             Row(Modifier.fillMaxWidth().background(InkBlue).padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("选择模板", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
+                Text("导入与导出", color = Color.White, modifier = Modifier.clickable(!busy) { transfer = true }.padding(5.dp))
                 Text("关闭", color = Color.White, modifier = Modifier.clickable(!busy) { close() }.padding(5.dp))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (seed == null) {
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        for (m in Preset.modules.values) TemplateAction(m.title, m == module) { select(Preset(m.title, m, m.defaults)) }
+                        for (m in Preset.modules.values.filter { it != FreeModule }) TemplateAction(m.title, m == module) { select(Preset(m.title, m, m.defaults)) }
                     }
                 } else Text(module.title, color = fg, fontWeight = FontWeight.Bold)
                 Row(Modifier.horizontalScroll(rememberScrollState())) {

@@ -1,8 +1,8 @@
 {
   "name": "inknote",
   "productName": "InkNote",
-  "version": "1.1.6",
-  "description": "InkNote · 笔记本、自由笔记、二维模板画布与讨论帖",
+  "version": "1.2.0",
+  "description": "InkNote · 笔记本、无限画布、二维模板画布与讨论帖",
   "main": "desktop/main.cjs",
   "author": "InkNote",
   "license": "MIT",

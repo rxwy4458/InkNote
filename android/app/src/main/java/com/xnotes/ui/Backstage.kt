@@ -161,7 +161,7 @@ import kotlin.math.roundToInt
 enum class BackstageView { HOME, PREFERENCES, ABOUT, TRASH }
 
 /** Whether the Home explorer is awaiting a new file/folder name. */
-private enum class CreateMode { NONE, TEMPLATES, FILE, SCROLL, MATRIX, DISCUSSION, CANVAS, FOLDER }
+private enum class CreateMode { NONE, TEMPLATES, FILE, IMPORT_NOTE, MATRIX, DISCUSSION, CANVAS, FOLDER }
 
 /** Entries copied or cut in the explorer; each remembers the folder it was listed in. */
 private data class ClipItem(val entries: List<BrowseEntry>, val isCut: Boolean)
@@ -843,12 +843,12 @@ private fun NewItemMenuItems(
         modifier = Modifier.height(50.dp),
     )
     item(XnotesIcons.edit, stringResource(R.string.new_note_menu)) { onCreateMode(CreateMode.FILE) }
-    item(XnotesIcons.alignLeft, stringResource(R.string.gn_scroll)) { onCreateMode(CreateMode.SCROLL) }
     item(XnotesIcons.canvas, "二维模板画布") { onCreateMode(CreateMode.MATRIX) }
     item(XnotesIcons.discussion, stringResource(R.string.gn_new_discussion)) { onCreateMode(CreateMode.DISCUSSION) }
     item(XnotesIcons.canvas, stringResource(R.string.new_canvas_menu)) { onCreateMode(CreateMode.CANVAS) }
     val bookContext = androidx.compose.ui.platform.LocalContext.current
     item(XnotesIcons.bookOpen, "电子书阅读") { bookContext.startActivity(android.content.Intent(bookContext, com.xnotes.BookReader::class.java)) }
+    item(XnotesIcons.importDoc, "导入跨端笔记") { onCreateMode(CreateMode.IMPORT_NOTE) }
     item(XnotesIcons.importDoc, stringResource(R.string.import_pdf)) { onImportPdf() }
     item(XnotesIcons.newFolder, stringResource(R.string.new_folder_menu)) { onCreateMode(CreateMode.FOLDER) }
 }
@@ -1380,7 +1380,7 @@ private fun ExplorerSection(
             },
             onMatrix = { onCreateMode(CreateMode.MATRIX) },
             onDiscussion = { onCreateMode(CreateMode.DISCUSSION) },
-            onNewScroll = { onCreateMode(CreateMode.SCROLL) },
+            onImportNote = { onCreateMode(CreateMode.IMPORT_NOTE) },
             onNewCanvas = { onCreateMode(CreateMode.CANVAS) },
             onImportPdf = { callsNow.value.importPdf() },
             onNewFolder = { onCreateMode(CreateMode.FOLDER) },
@@ -1928,7 +1928,7 @@ private fun ExplorerSection(
                                     if (uris.size == 1) calls.shareFile(uris[0]) else calls.shareFiles(uris)
                                 })
                                 if (one != null && !one.isDir) {
-                                    MenuItem(stringResource(R.string.save_copy_ellipsis), XnotesIcons.save, onClick = { moreOpen = false; selection.clear(); calls.saveCopyFile(one.documentUri) })
+                                    MenuItem("导出跨端副本", XnotesIcons.save, onClick = { moreOpen = false; selection.clear(); calls.saveCopyFile(one.documentUri) })
                                     MenuItem(stringResource(R.string.export_pdf), XnotesIcons.pdfFile, onClick = { moreOpen = false; selection.clear(); calls.exportFilePdf(one.documentUri) })
                                     convertLabel(one)?.let { label ->
                                         MenuItem(stringResource(label), XnotesIcons.exportDoc, onClick = {
@@ -2002,6 +2002,28 @@ private fun ExplorerSection(
     // Clear any stale error when a fresh name dialog opens for a new operation.
     LaunchedEffect(createMode, pendingImport) { fieldError = null }
     // A new note gets the full-screen New note; it opens once it is made.
+    val pickPortable = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { src ->
+        if (src != null) scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { editor.importPortable(root, currentDocId, src) }
+                refreshKey++
+                callsNow.value.openFile(result)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                opError = "导入失败，请检查文件夹权限及 .xnote 或 .xcanvas 文件是否完整"
+            }
+        }
+    }
+    LaunchedEffect(createMode) {
+        if (createMode == CreateMode.IMPORT_NOTE) {
+            onCreateMode(CreateMode.NONE)
+            pickPortable.launch(arrayOf("*/*"))
+        }
+    }
+
     if (createMode == CreateMode.TEMPLATES && pendingImport == null) {
         TemplateCenter(close = { onCreateMode(CreateMode.NONE) }, create = { preset, title ->
             val uri = withContext(Dispatchers.IO) { editor.createFromPreset(root, currentDocId, title, preset) }
@@ -2042,7 +2064,7 @@ private fun ExplorerSection(
     var creatingStudy by remember(root) { mutableStateOf(false) }
     // Name entry for a new canvas, new folder, or a pending PDF import. Hidden while an import is
     // actually being written, so only the "Importing…" dialog shows.
-    if ((createMode == CreateMode.MATRIX || createMode == CreateMode.DISCUSSION || createMode == CreateMode.SCROLL || createMode == CreateMode.CANVAS || createMode == CreateMode.FOLDER || pendingImport != null) && !editor.importing) {
+    if ((createMode == CreateMode.MATRIX || createMode == CreateMode.DISCUSSION || createMode == CreateMode.CANVAS || createMode == CreateMode.FOLDER || pendingImport != null) && !editor.importing) {
         val isFolder = pendingImport == null && createMode == CreateMode.FOLDER
         // A PDF coming in is asked whether it stays a PDF unless Preferences already says; text only ever becomes a note.
         val pdfIn = pendingImport != null && !pendingImport.markdown
@@ -2059,7 +2081,6 @@ private fun ExplorerSection(
                 isFolder -> stringResource(R.string.new_folder)
                 createMode == CreateMode.MATRIX -> "二维模板画布"
                 createMode == CreateMode.DISCUSSION -> stringResource(R.string.gn_new_discussion)
-                createMode == CreateMode.SCROLL -> stringResource(R.string.gn_scroll)
                 createMode == CreateMode.CANVAS -> stringResource(R.string.new_canvas)
                 else -> stringResource(R.string.new_note)
             },
@@ -2103,8 +2124,8 @@ private fun ExplorerSection(
                         val ok = withContext(Dispatchers.IO) { editor.createFolder(root, currentDocId, n) }
                         if (ok) { onCreateMode(CreateMode.NONE); refreshKey++ } else fieldError = context.getString(R.string.err_create_folder)
                     }
-                    createMode == CreateMode.MATRIX || createMode == CreateMode.DISCUSSION || createMode == CreateMode.SCROLL -> {
-                        val kind = if (createMode == CreateMode.MATRIX) "matrix" else if (createMode == CreateMode.SCROLL) "board" else "discussion"
+                    createMode == CreateMode.MATRIX || createMode == CreateMode.DISCUSSION -> {
+                        val kind = if (createMode == CreateMode.MATRIX) "matrix" else "discussion"
                         if (!creatingStudy) {
                             creatingStudy = true
                             scope.launch {
@@ -2389,7 +2410,7 @@ internal fun EntryMenu(
             if (onShare != null) {
                 MenuDivider()
                 MenuItem(stringResource(R.string.share), XnotesIcons.share, onClick = { onDismiss(); onShare() })
-                MenuItem(stringResource(R.string.save_copy_ellipsis), XnotesIcons.save, onClick = { onDismiss(); onSaveCopy?.invoke() })
+                MenuItem("导出跨端副本", XnotesIcons.save, onClick = { onDismiss(); onSaveCopy?.invoke() })
                 MenuItem(stringResource(R.string.export_pdf), XnotesIcons.pdfFile, onClick = { onDismiss(); onExportPdf?.invoke() })
                 if (convertLabel != null) MenuItem(stringResource(convertLabel), XnotesIcons.exportDoc, onClick = { onDismiss(); onConvert?.invoke() })
             }

@@ -24,19 +24,7 @@ import kotlinx.coroutines.*
 import java.util.UUID
 
 @Composable
-internal fun TemplateSettingsRow() {
-    var open by remember { mutableStateOf(false) }
-    val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface.toComposeColor())
-        .clickable { open = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("模板管理", color = p.text.toComposeColor(), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text("导入与导出  ›", color = p.accent.toComposeColor(), fontSize = 15.sp)
-    }
-    if (open) TemplateTransfer { open = false }
-}
-
-@Composable
-private fun TemplateTransfer(close: () -> Unit) {
+internal fun TemplateTransfer(close: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember { context.getSharedPreferences("template-shelf-v1", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
@@ -49,8 +37,8 @@ private fun TemplateTransfer(close: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
     var payload by remember { mutableStateOf("") }
     val local = remember(version) {
-        Preset.modules.values.map { Preset(it.title,it,it.defaults) } +
-            store.all.values.mapNotNull { runCatching { Preset.decode(it as String) }.getOrNull() }.sortedBy { it.name }
+        Preset.modules.values.filter { it != FreeModule }.map { Preset(it.title,it,it.defaults) } +
+            store.all.values.mapNotNull { runCatching { Preset.decode(it as String) }.getOrNull() }.filter { it.module != FreeModule }.sortedBy { it.name }
     }
     val rows = if (importing) incoming else local
     val checked = rows.filterIndexed { i,_ -> i in selection }
@@ -86,7 +74,8 @@ private fun TemplateTransfer(close: () -> Unit) {
                 }
                 result
             }
-            incoming = parsed
+            incoming = parsed.filter { it.module != FreeModule }
+            require(incoming.isNotEmpty()) { "没有可导入的模板" }
             status = "请勾选要导入的模板"
         }
     }
@@ -130,7 +119,7 @@ private fun TemplateTransfer(close: () -> Unit) {
                         Text(if (on) "✓" else "○",color=p.accent.toComposeColor(),fontSize=21.sp,modifier=Modifier.width(32.dp))
                         Column(Modifier.weight(1f)) {
                             Text(item.name, color=p.text.toComposeColor(),fontWeight=FontWeight.Medium)
-                            Text(item.module.title + if (!importing && i < Preset.modules.size) " · 内置" else "",color=p.textDim.toComposeColor(),fontSize=12.sp)
+                            Text(item.module.title + if (!importing && i < Preset.modules.values.count { it != FreeModule }) " · 内置" else "",color=p.textDim.toComposeColor(),fontSize=12.sp)
                         }
                     }
                     Spacer(Modifier.fillMaxWidth().height(1.dp).background(p.border.toComposeColor()))

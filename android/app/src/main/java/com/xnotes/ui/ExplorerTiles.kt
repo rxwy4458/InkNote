@@ -95,7 +95,7 @@ internal class NewTileActions(
     val onQuickNote: () -> Unit,
     val onDiscussion: () -> Unit,
     val onMatrix: () -> Unit,
-    val onNewScroll: () -> Unit,
+    val onImportNote: () -> Unit,
     val onNewCanvas: () -> Unit,
     val onImportPdf: () -> Unit,
     val onNewFolder: () -> Unit,
@@ -492,12 +492,6 @@ internal fun GoodnotesNewTile(b: ExplorerBody, actions: NewTileActions) {
                 modifier = Modifier.height(48.dp),
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.gn_scroll), fontSize = 15.sp) },
-                leadingIcon = { Icon(XnotesIcons.alignLeft, null, tint = accent, modifier = Modifier.size(20.dp)) },
-                onClick = { menuOpen = false; actions.onNewScroll() },
-                modifier = Modifier.height(48.dp),
-            )
-            DropdownMenuItem(
                 text = { Text("二维模板画布", fontSize = 15.sp) },
                 leadingIcon = { Icon(XnotesIcons.layers, null, tint = accent, modifier = Modifier.size(20.dp)) },
                 onClick = { menuOpen = false; actions.onMatrix() },
@@ -513,6 +507,12 @@ internal fun GoodnotesNewTile(b: ExplorerBody, actions: NewTileActions) {
                 text = { Text(stringResource(R.string.new_canvas_menu), fontSize = 15.sp) },
                 leadingIcon = { Icon(XnotesIcons.canvas, null, tint = accent, modifier = Modifier.size(20.dp)) },
                 onClick = { menuOpen = false; actions.onNewCanvas() },
+                modifier = Modifier.height(48.dp),
+            )
+            DropdownMenuItem(
+                text = { Text("导入跨端笔记", fontSize = 15.sp) },
+                leadingIcon = { Icon(XnotesIcons.importDoc, null, tint = accent, modifier = Modifier.size(20.dp)) },
+                onClick = { menuOpen = false; actions.onImportNote() },
                 modifier = Modifier.height(48.dp),
             )
             DropdownMenuItem(

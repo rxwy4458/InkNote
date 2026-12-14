@@ -346,6 +346,19 @@ class StudySmoke : Instrumentation() {
                 check(page.matrix!!.template.layers.size == 3)
             }
             capture("matrix")
+            targetContext.openFileOutput("android.xnote",0).use { ed.copyFileTo(matrixPath,it) }
+            val portable = java.io.File(targetContext.cacheDir,"windows.xnote")
+            java.util.zip.ZipOutputStream(portable.outputStream()).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+                zip.write("""{"format":"xnote","version":1,"writer":67,"dpi":150,"has_pdf":false,"pages":[{"width":1240,"height":1754,"items":[{"kind":"text","pos":[40,60],"width":410,"point_size":16,"text":"Windows 文字","rgba":[12,12,12,255]}]}]}""".toByteArray())
+                zip.closeEntry()
+            }
+            val incoming = ed.importPortable(root,ed.browseRootDocId(root),android.net.Uri.fromFile(portable))
+            portable.delete()
+            ui { ed.tabs.open(incoming) }
+            waitFor("Portable note did not reopen") {
+                ed.noteOpen && ed.state.document.pages.first().let { it.matrix == null && it.items.size == 1 }
+            }
             val old = com.xnotes.core.model.Document.blank(1)
             old.studyData = """{"kind":"matrix","page":{"annotations":[{"color":"#142bfb","points":[[3,8],[19,26]]}],"ext":{"matrix":{"active":"t","live":"b","templates":[{"id":"t","title":"Test","active":"b","layers":[{"id":"a","title":"Base","locked":true,"strokes":[{"text":"Old","color":"#111111","x":1,"y":25}]},{"id":"b","title":"New","strokes":[]}]}]}}}}"""
             ui {

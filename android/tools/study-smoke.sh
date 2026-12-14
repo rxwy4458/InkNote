@@ -2,6 +2,7 @@
 set -euo pipefail
 mkdir -p smoke
 collect() {
+    adb exec-out run-as com.goodnotesx.app.debug cat files/android.xnote >smoke/android.xnote || true
     adb logcat -d -s AndroidRuntime:E StudySmoke:E chromium:E >smoke/errors.log || true
     cat smoke/errors.log | tail -70
     adb exec-out screencap -p >smoke/screen.png || true

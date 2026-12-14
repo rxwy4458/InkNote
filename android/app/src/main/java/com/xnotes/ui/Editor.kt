@@ -5390,6 +5390,56 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
+    /** Validate a portable copy before creating a new document. Never replace a local edit. */
+    internal fun importPortable(tree: String, parent: String, src: android.net.Uri): String {
+        val temp = java.io.File.createTempFile("incoming", ".zip", appContext.cacheDir)
+        val scratch = java.io.File(temp.path + ".assets")
+        val limit = 1024L * 1024 * 1024
+        try {
+            requireNotNull(appContext.contentResolver.openInputStream(src)).use { input ->
+                temp.outputStream().use { out ->
+                    val buf = ByteArray(65536)
+                    var size = 0L
+                    while (true) {
+                        val count = input.read(buf)
+                        if (count < 0) break
+                        size += count
+                        require(size <= limit)
+                        out.write(buf, 0, count)
+                    }
+                }
+            }
+            val kind = java.util.zip.ZipFile(temp).use { zip ->
+                require(zip.size() in 1..8192)
+                val names = mutableSetOf<String>()
+                var remaining = limit
+                for (entry in zip.entries().asSequence()) {
+                    require(names.add(entry.name) && entry.size in 0L..remaining)
+                    remaining -= entry.size
+                }
+                val manifest = requireNotNull(zip.getEntry("manifest.json"))
+                require(manifest.size <= 64L * 1024 * 1024)
+                when {
+                    zip.getInputStream(manifest).use { codec.peekManifest(it) } != null -> DocumentKind.NOTE
+                    zip.getInputStream(manifest).use { canvasCodec.peekManifest(it) } != null -> DocumentKind.CANVAS
+                    else -> error("Unknown document")
+                }
+            }
+            check(scratch.mkdir())
+            temp.inputStream().use {
+                if (kind == DocumentKind.CANVAS) canvasCodec.read(it, scratch)
+                else require(codec.read(it, scratch, scratch).pages.isNotEmpty())
+            }
+            val raw = (queryDisplayName(src) ?: src.lastPathSegment ?: "InkNote")
+                .filter { it >= ' ' && it != '/' && it.code != 92 }.take(132)
+            val name = uniqueDocumentName(tree, parent, raw, kind)
+            return requireNotNull(createNoteFile(tree, parent, name) { out -> temp.inputStream().use { it.copyTo(out) } })
+        } finally {
+            temp.delete()
+            scratch.deleteRecursively()
+        }
+    }
+
     /** Creates a blank `.xcanvas` under [parentDocId]; returns its URI, or null. IO — call off-thread. */
     fun createBlankCanvasFile(treeUri: String, parentDocId: String, rawName: String): String? {
         val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.CANVAS)
