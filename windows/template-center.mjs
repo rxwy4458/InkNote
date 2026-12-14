@@ -22,7 +22,7 @@ const editors={paper:paperFields,post:postFields};
 export async function templateCenter({dialog,initial,submit,seed,manage}) {
  let saved=(await store.setting(KEY))||[];
  let current=structuredClone(seed||preset(initial)),selected=-1,busy=false;
- dialog(seed?'纸张样式':'新建文档','<section id="gnxt"></section>',{size:'mid',submit:()=>task(()=>submit(decode(encode(current))))});
+ dialog(seed?'纸张样式':'选择模板','<section id="gnxt"></section>',{size:'mid',submit:()=>task(()=>submit(decode(encode(current))))});
  const el=document.getElementById('gnxt');
  const status=msg=>{el.querySelector('output').textContent=msg;};
  async function task(fn){

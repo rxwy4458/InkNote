@@ -1,5 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('desktop',{
+ baidu:(op,args)=>ipcRenderer.invoke('inknote:baidu',op,args),
  pasteText:plain=>ipcRenderer.send('inknote:paste',plain===true),
  reportStartupError:message=>ipcRenderer.send('inknote:startup-error',String(message).slice(0,2000)),
  windowAction:action=>{if(['minimize','maximize','close'].includes(action))ipcRenderer.send('inknote:window',action);},

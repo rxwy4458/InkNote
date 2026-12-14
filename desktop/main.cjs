@@ -38,6 +38,7 @@ if(!app.requestSingleInstanceLock())app.quit();
 else{
  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(async()=>{
+  require('./baidu.cjs').install({app,ipcMain,safeStorage:require('electron').safeStorage,trusted});
   startupTimer=setTimeout(()=>void reportFailure(new Error('启动等待超过 30 秒，请查看诊断文件。')),30000);
   protocol.handle('inknote',async request=>{
    try{const u=new URL(request.url);if(u.hostname!=='app'||request.method!=='GET')return new Response('Forbidden',{status:403});

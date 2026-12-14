@@ -167,6 +167,10 @@ with sync_playwright() as pw:
   assert p.locator('html').get_attribute('data-glass')=='yes'
   shot('dark');act('theme');click('[data-theme-mode=light]');p.keyboard.press('Escape')
   act('settings');p.wait_for_selector('#settings-theme');assert p.locator('#settings-plugins').count()==0
+  assert '模板管理' not in p.locator('#modal-content').inner_text()
+  click('#settings-cloud');p.wait_for_selector('#cloud-auth')
+  assert p.locator('#cloud-folder').input_value()=='InkNote'
+  shot('baidu-login')
   print('Selectable PDF, reader type size and page turning passed',flush=True)
   modules=('infinite','a4','discussion')
   files=[Path('docs/templates',module+'.gnxt') for module in modules]

@@ -234,3 +234,12 @@ body .reader-only .stage[data-dock=top] .canvas-workspace{padding-top:22px}
 :root[data-glass=yes] body #view .editor .titlebar :is(.icon-btn,.icon-toggle,.save-status:not(.error),.save-status:not(.error) .icon){color:var(--lens-ink)}
 :root[data-glass=yes] body #view .editor .titlebar :is(.icon-btn.on,.icon-toggle.on){background:var(--lens-fill);color:var(--gx-blue);box-shadow:var(--lens-rim)}
 :root[data-glass=yes] body #view .editor .titlebar .bar-actions .btn{border-radius:22px;background:var(--lens-fill);color:var(--lens-ink)}
+#cloud {display:grid;gap:14px;line-height:1.55;overflow-wrap:anywhere}
+#cloud-status {display:block;padding:12px 16px;background:var(--surface-container,#8374ba20);border-radius:16px;font-size:14px}
+#cloud small {font-size:13px;opacity:.82}
+#cloud label {font-size:14px;font-weight:550}
+#cloud .field-input {margin-top:5px}
+#cloud .cloud-row,#cloud .cloud-option {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#cloud input[type=checkbox] {width:18px;height:18px;accent-color:var(--primary)}
+#cloud-code {display:grid;justify-items:center;gap:8px;user-select:text;text-align:center}
+#cloud-versions {display:grid;gap:6px;max-height:210px;overflow:auto}
