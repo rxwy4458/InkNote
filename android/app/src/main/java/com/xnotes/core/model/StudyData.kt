@@ -11,8 +11,6 @@ internal object StudyData {
     fun newFile(kind: String, title: String, now: Long): JSONObject {
         val obj = JSONObject().put("kind", kind).put("title", title).put("createdAt", now)
         when (kind) {
-            "board" -> obj.put("width", 0).put("blocks", JSONArray()).put("ink", JSONArray())
-                .put("ruling", "ruled").put("spacing", 28).put("margin", true).put("stamp", true)
             "discussion" -> {
                 val page = JSONObject().put("id", id()).put("width", 595.28).put("height", 841.89)
                     .put("template", "blank").put("annotations", JSONArray()).put("sourceIndex", JSONObject.NULL)

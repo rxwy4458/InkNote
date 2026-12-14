@@ -34,8 +34,10 @@ jobs:
           fi
           python3 tools/check_project.py
           node --test study/tests/*.mjs
+          node tools/portable-contract.mjs write
           sed -i 's|repo.huaweicloud.com/gradle/|services.gradle.org/distributions/|' gradle/wrapper/gradle-wrapper.properties
           bash gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+          node tools/portable-contract.mjs read
           bash gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleRelease
       - name: Verify ARM64 package before external signing
         run: |
