@@ -66,7 +66,7 @@ internal interface CloudStore {
 }
 
 internal class BaiduDrive(override val cfg: JSONObject, val vault: CloudVault) : CloudStore {
-    private val oauth = "https://openapi.baidu.com/oauth/2.0/"
+    val login = BaiduLogin(cfg)
     private val api = "https://pan.baidu.com/rest/2.0/xpan/"
     private val access get() = cfg.getString("access_token")
     override val root get() = "/apps/"+cfg.getString("app")+"/"+cfg.getString("folder")
@@ -79,8 +79,8 @@ internal class BaiduDrive(override val cfg: JSONObject, val vault: CloudVault) :
         val conn = url.openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
-            conn.connectTimeout = 15000
-            conn.readTimeout = 45000
+            conn.connectTimeout = if (url.host=="openapi.baidu.com") 5500 else 15000
+            conn.readTimeout = if (url.host=="openapi.baidu.com") 6500 else 45000
             conn.setRequestProperty("User-Agent","pan.baidu.com")
             if (body != null) {
                 conn.doOutput = true
@@ -111,18 +111,10 @@ internal class BaiduDrive(override val cfg: JSONObject, val vault: CloudVault) :
     }
     fun qr(url: String) = transfer(url.replaceFirst("http://","https://"),limit=1048576)
     private fun json(data: ByteArray) = JSONObject(String(data,Charsets.UTF_8))
-    fun device() = json(transfer(oauth+"device/code?response_type=device_code&scope=basic,netdisk&client_id="+esc(cfg.getString("key"))))
-    fun token(code: String? = null): Boolean {
-        val fields = mapOf("client_id" to cfg.getString("key"),"client_secret" to cfg.getString("secret")) +
-            (if (code == null) mapOf("grant_type" to "refresh_token","refresh_token" to cfg.getString("refresh_token"))
-            else mapOf("grant_type" to "device_token","code" to code))
-        val r = json(transfer(oauth+"token?"+encode(fields)))
-        if (r.optString("error") in listOf("authorization_pending","slow_down")) return false
-        check(r.has("access_token")) { "授权失败，请核对应用凭证或重新登录" }
-        cfg.put("access_token",r.getString("access_token")).put("expires",System.currentTimeMillis()+r.getLong("expires_in")*1000)
-        if (r.has("refresh_token")) cfg.put("refresh_token",r.getString("refresh_token"))
-        if (code == null) vault.save(cfg)
-        return true
+    private fun renew() {
+        if (!cfg.has("refresh_token")) throw CloudFailure("授权已过期，请退出后重新登录")
+        check(login.token())
+        vault.save(cfg)
     }
     private fun checked(obj: JSONObject, allow: Int = 0): JSONObject {
         val e = obj.optInt("errno",obj.optInt("error_code",0))
@@ -132,17 +124,23 @@ internal class BaiduDrive(override val cfg: JSONObject, val vault: CloudVault) :
     private fun request(method: String, query: Map<String,String> = emptyMap(), body: Map<String,String>? = null,
                         kind: String = "file", allow: Int = 0): JSONObject {
         val url = api+kind+"?method="+method+"&"+encode(query+("access_token" to access))
-        return checked(json(transfer(url,body?.let { encode(it).toByteArray() })),allow)
+        try {
+            return checked(json(transfer(url,body?.let { encode(it).toByteArray() })),allow)
+        } catch(e: IOException) {
+            throw networkProblem((if (method=="uinfo") "读取账号" else "网盘接口 $method")+" · pan.baidu.com",e)
+        } catch(e: org.json.JSONException) {
+            throw CloudFailure("网盘接口 $method · 未收到有效数据，请检查网络")
+        }
     }
     fun identify() {
         val user = request("uinfo",kind="nas")
         cfg.put("account",user.getString("uk")).put("name",user.optString("netdisk_name").ifBlank { user.optString("baidu_name") })
-        vault.save(cfg)
+        try { vault.save(cfg) } catch(e: Exception) { throw CloudFailure("授权成功，但本机凭证保存失败，请检查存储空间和系统密钥库") }
     }
     private val files = HashMap<String,String>()
     override val times = HashMap<String,Long>()
     override fun index(): Set<String> {
-        if (cfg.optLong("expires") < System.currentTimeMillis()+600000) check(token())
+        if (cfg.optLong("expires") < System.currentTimeMillis()+600000) renew()
         fun list(): JSONObject = request("list",mapOf("dir" to root,"order" to "name","start" to files.size.toString(),"limit" to "1000"),allow=-9)
         var page = list()
         if (page.optInt("errno") == -9) {

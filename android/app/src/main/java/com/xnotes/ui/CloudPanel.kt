@@ -25,7 +25,8 @@ private object CloudSession {
         catch(e: CancellationException) { status="已暂停"; throw e }
         catch(e: Exception) {
             status = when (e) {
-                is java.io.IOException -> "连接或读写失败，稍后重试"
+                is CloudFailure -> e.detail
+                is java.io.IOException -> "同步文件读写失败，请检查笔记目录和可用空间"
                 is IllegalStateException, is IllegalArgumentException -> e.message?.takeIf { !it.contains("http") }?.take(72) ?: "请检查设置"
                 else -> "未完成，请核对凭证、网盘目录及权限"
             }
@@ -75,6 +76,8 @@ internal fun CloudPanel(editor: Editor) {
     var secret by remember { mutableStateOf("") }
     var app by remember { mutableStateOf("墨页InkNote") }
     var folder by remember { mutableStateOf("InkNote") }
+    var browserCode by remember { mutableStateOf("") }
+    var browser by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var qr by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var login by remember { mutableStateOf<Job?>(null) }
@@ -84,7 +87,7 @@ internal fun CloudPanel(editor: Editor) {
     fun run(block: suspend ()->Unit) = scope.launch { CloudSession.runTask(block) }
     fun dismiss() {
         login?.cancel()
-        open=false; secret=""; key=""; code=""; qr=null; history=emptyList(); selected=null
+        open=false; browser=false; browserCode=""; secret=""; key=""; code=""; qr=null; history=emptyList(); selected=null
     }
     fun setting(field:String,value:Boolean) {
         run {
@@ -99,53 +102,109 @@ internal fun CloudPanel(editor: Editor) {
         }.onFailure { CloudSession.status="凭证读取失败，请重新授权" }
         open=true
     }
+    fun credentials(): JSONObject {
+        if (!listOf(app,folder).all { it.matches(Regex("""[\p{L}\p{N} _-]{1,50}""")) && it.isNotBlank() })
+            throw CloudFailure("应用名和子目录请使用文字、数字或下划线")
+        if (key.isBlank() || key.all { it.isDigit() } || key.any { it.isWhitespace() }) throw CloudFailure("请复制百度后台的 AppKey，不要填写数字 AppID")
+        if (secret.isBlank()) throw CloudFailure("请填写个人应用的 SecretKey")
+        return JSONObject().put("app",app.trim()).put("folder",folder.trim()).put("key",key).put("secret",secret).put("wifi",true)
+    }
+    fun openPage(url: String) {
+        try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(url))) }
+        catch(e: Exception) { CloudSession.status="请先设置可用的系统浏览器" }
+    }
+    suspend fun finish(drive:BaiduDrive) {
+        CloudSession.status="已获授权，正在读取百度账号…"
+        withContext(Dispatchers.IO) { drive.identify() }
+        cfg=drive.cfg; secret=""; key=""; browserCode=""; browser=false
+        CloudSession.status="已授权，请确认目录后立即同步"
+    }
     if (!open) return
-    AlertDialog(onDismissRequest={ dismiss() },title={ Text("云同步 · 百度网盘") },
+    AlertDialog(onDismissRequest={ dismiss() },title={ Column {
+            Text("云同步 · 百度网盘")
+            Text(CloudSession.status,style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(top=6.dp))
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        } },
         confirmButton={ TextButton(onClick={ dismiss() }) { Text("完成") } },
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(CloudSession.status)
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!cfg.has("account")) {
                     Text("个人应用直连 · 凭证仅保存在本机。应用名称须与百度后台完全一致。")
-                    OutlinedTextField(app,{app=it},label={Text("应用名称")},singleLine=true)
-                    OutlinedTextField(folder,{folder=it},label={Text("同步子目录")},singleLine=true)
-                    OutlinedTextField(key,{key=it.trim()},label={Text("AppKey")},singleLine=true)
+                    OutlinedTextField(app,{app=it},label={Text("应用名称")},singleLine=true,enabled=!busy)
+                    OutlinedTextField(folder,{folder=it},label={Text("同步子目录")},singleLine=true,enabled=!busy)
+                    OutlinedTextField(key,{key=it.trim()},label={Text("AppKey")},singleLine=true,enabled=!busy)
                     OutlinedTextField(secret,{secret=it.trim()},label={Text("SecretKey")},singleLine=true,visualTransformation=PasswordVisualTransformation(),
-                        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+                        enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
                     if (code.isNotBlank()) {
                         qr?.let { Image(it.asImageBitmap(),"百度授权二维码",Modifier.size(178.dp)) }
-                        androidx.compose.foundation.text.selection.SelectionContainer { Text("授权码 $code") }
-                        TextButton(onClick={
-                            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse("https://openapi.baidu.com/device")))
-                        }) { Text("本机打开百度授权页") }
+                        androidx.compose.foundation.text.selection.SelectionContainer { Text("设备授权码 $code") }
+                        TextButton(onClick={ openPage("https://openapi.baidu.com/device") }) { Text("本机打开百度授权页") }
                     }
-                    Button(enabled=!busy && key.isNotBlank() && secret.isNotBlank(),onClick={
-                        login=run {
-                            check(listOf(app,folder).all { it.matches(Regex("""[\p{L}\p{N} _-]{1,50}""")) && it.isNotBlank() }) { "应用名和子目录请使用文字、数字或下划线" }
-                            val data=JSONObject().put("app",app.trim()).put("folder",folder.trim()).put("key",key).put("secret",secret).put("wifi",true)
-                            val drive=BaiduDrive(data,vault)
-                            CloudSession.status="正在获取二维码…"
-                            val r=withContext(Dispatchers.IO) { drive.device() }
-                            code=r.getString("user_code")
-                            CloudSession.status="请扫码或打开授权页输入授权码"
-                            try {
-                                qr=withContext(Dispatchers.IO) { runCatching {
-                                    val bytes=drive.qr(r.getString("qrcode_url"))
-                                    android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size)
-                                }.getOrNull() }
-                                val end=System.currentTimeMillis()+r.optLong("expires_in",300)*1000
-                                while (true) {
-                                    delay(maxOf(5L,r.optLong("interval",5))*1000)
-                                    check(System.currentTimeMillis()<end) { "二维码过期，请重试" }
-                                    if (withContext(Dispatchers.IO) { drive.token(r.getString("device_code")) }) break
+                    val ready=!busy && key.isNotBlank() && secret.isNotBlank()
+                    if (login?.isActive==true && busy) {
+                        TextButton(onClick={login?.cancel()}) { Text("取消本次登录") }
+                    }
+                    if (!browser) {
+                        Button(enabled=ready,onClick={
+                            login=run {
+                                val drive=BaiduDrive(credentials(),vault)
+                                CloudSession.status="正在申请设备码…"
+                                val r=try { withContext(Dispatchers.IO) { drive.login.device() } }
+                                catch(e: CloudFailure) {
+                                    if (!e.retryable) throw e
+                                    CloudSession.status="连接中断，正在重试一次…"
+                                    delay(1200)
+                                    withContext(Dispatchers.IO) { drive.login.device() }
                                 }
-                                withContext(Dispatchers.IO) { drive.identify() }
-                                cfg=data; secret=""; key=""
-                                CloudSession.status="已授权，请确认目录后立即同步"
-                            } finally { code=""; qr=null }
-                        }
-                    }) { Text("扫码登录") }
+                                code=r.getString("user_code")
+                                val end=System.currentTimeMillis()+r.optLong("expires_in",300)*1000
+                                CloudSession.status="请扫码或用本机打开授权页"
+                                try {
+                                    qr=withContext(Dispatchers.IO) { runCatching {
+                                        val bytes=drive.qr(r.getString("qrcode_url"))
+                                        android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+                                    }.getOrNull() }
+                                    if (qr==null) CloudSession.status="二维码加载失败，仍可用下方设备码授权"
+                                    var retries=0
+                                    while (true) {
+                                        delay(maxOf(5L,r.optLong("interval",5))*1000)
+                                        check(System.currentTimeMillis()<end) { "二维码过期，请重试" }
+                                        try {
+                                            if (withContext(Dispatchers.IO) { drive.login.token(r.getString("device_code")) }) break
+                                            retries=0
+                                            CloudSession.status="等待百度确认…"
+                                        } catch (e: CloudFailure) {
+                                            if (!e.retryable || ++retries>2) throw e
+                                            CloudSession.status="正在重新连接，设备码仍有效…"
+                                        }
+                                    }
+                                    finish(drive)
+                                } finally { code=""; qr=null }
+                            }
+                        }) { Text("扫码登录") }
+                        OutlinedButton(enabled=ready,onClick={
+                            run {
+                                val link=BaiduLogin(credentials()).browserUrl()
+                                browser=true
+                                CloudSession.status="在百度页面同意授权，将授权码复制回墨页"
+                                openPage(link)
+                            }
+                        }) { Text("浏览器授权（免扫码）") }
+                        Text("扫码失败时可使用浏览器授权。若百度提示回调地址不匹配，请在个人应用的安全设置中添加 oob。",style=MaterialTheme.typography.bodySmall)
+                    } else {
+                        OutlinedTextField(browserCode,{browserCode=it.trim()},label={Text("粘贴百度返回的授权码")},singleLine=true,visualTransformation=PasswordVisualTransformation())
+                        Button(enabled=ready && browserCode.isNotBlank(),onClick={
+                            login=run {
+                                val drive=BaiduDrive(credentials(),vault)
+                                val pasted=browserCode
+                                CloudSession.status="正在兑换授权码…"
+                                check(withContext(Dispatchers.IO){ drive.login.token(pasted,browser=true) })
+                                finish(drive)
+                            }
+                        }) { Text("完成授权") }
+                        TextButton(enabled=ready,onClick={run { openPage(BaiduLogin(credentials()).browserUrl()) }}) { Text("重新打开浏览器") }
+                        TextButton(enabled=!busy,onClick={browser=false;browserCode="";CloudSession.status="请扫码登录"}) { Text("返回扫码登录") }
+                    }
                 } else {
                     Text(cfg.optString("name")+" · "+cfg.optString("account"))
                     Text("/apps/"+cfg.optString("app")+"/"+cfg.optString("folder"))

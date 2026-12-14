@@ -1,4 +1,4 @@
-name: InkNote 1.2.1 • Android and Windows
+name: InkNote Android 1.2.2 • Windows 1.2.1
 on:
   push:
     branches: [main, feature/inknote-121]
@@ -44,7 +44,7 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           apk=android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
           "$tools/aapt" dump badging "$apk" > manifest.txt
-          grep -F "versionName='1.2.1'" manifest.txt
+          grep -F "versionName='1.2.2'" manifest.txt
           grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" manifest.txt
           ! grep -q application-debuggable manifest.txt
           mkdir -p staging
