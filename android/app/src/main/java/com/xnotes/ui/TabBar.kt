@@ -41,7 +41,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import com.xnotes.ui.glass.NavigationGlass
+import com.xnotes.ui.glass.polish
+import com.xnotes.ui.glass.navigationInk
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -165,22 +167,10 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
     val glass = editor.glassLook
-    val panel = palette.accent.toComposeColor().copy(alpha = 1f)
-    val chrome = if (glass.on) Modifier.background(panel)
-        .background(Brush.horizontalGradient(listOf(
-            Color.White.copy(alpha = .10f), Color.Transparent, Color.Black.copy(alpha = .08f),
-            Color.White.copy(alpha = .07f), Color.Transparent
-        )))
-        .background(Brush.verticalGradient(
-            0f to Color.White.copy(alpha = .48f),
-            .035f to Color.White.copy(alpha = .17f - .09f * glass.level),
-            .46f to Color.Transparent, .91f to Color.Black.copy(alpha = .10f),
-            1f to Color.White.copy(alpha = .25f)
-        )) else Modifier.background(panel)
-
-    BoxWithConstraints(Modifier.fillMaxWidth().height(STRIP_H).then(chrome)) {
+    NavigationGlass(Modifier.fillMaxWidth().height(STRIP_H)) {
+      BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 820.dp
-        val trayLimit = if (wide) maxWidth * 0.25f else (maxWidth * 0.17f).coerceAtLeast(36.dp)
+        val trayLimit = if (wide) maxWidth * 0.25f else if (maxWidth >= 350.dp) 74.dp else 38.dp
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             DocumentAction(XnotesIcons.home, stringResource(R.string.gn_documents), onClick = onHome)
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
@@ -233,16 +223,19 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 val curTab = placed.tabs.firstOrNull { it.id == cur }
                 LaunchedEffect(cur, width, maxScroll, curTab?.x, curTab?.w, drag == null) {
                     if (drag != null || curTab == null || !overflow) return@LaunchedEffect
-                    if (curTab.x + curTab.w + 32f > scroll + width) scroll = (curTab.x + curTab.w + 32f - width).coerceIn(0f, maxScroll)
-                    if (curTab.x - 32f < scroll) scroll = (curTab.x - 32f).coerceIn(0f, maxScroll)
+                    if (curTab.x + curTab.w > scroll + width) scroll = (curTab.x + curTab.w - width).coerceIn(0f, maxScroll)
+                    if (curTab.x < scroll) scroll = (curTab.x).coerceIn(0f, maxScroll)
                 }
                 bar.draggedW = holeW
                 val frame = StripFrame(strip, units, widths, placed, closable, scroll, width, overflow)
                 val frameNow = rememberUpdatedState(frame)
 
-                val selBg = palette.panel.toComposeColor()
+                val selBg = palette.panel.toComposeColor().copy(alpha = if (glass.on) .74f else 1f)
                 val selDim = selBg.copy(alpha = 0.80f)
-                val tabShape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
+                val tabShape = CircleShape
+                val inset = if (glass.on) 3.dp else 4.dp
+                val stripHeight = maxHeight
+                val tabHeight = stripHeight - inset * 2
                 val curPair = if (strip.split) placed.units.firstOrNull { it.ids.size == 2 && it.ids[0] == strip.a && it.ids[1] == strip.b } else null
                 val anyShown = placed.tabs.firstOrNull { it.id in shown }
 
@@ -257,9 +250,11 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                     anyShown != null -> { indX = anyShown.x; indW = anyShown.w; indFill = selDim; indOn = true }
                     else -> { indX = 0f; indW = 0f; indFill = selBg; indOn = false }
                 }
-                // Nothing on the strip moves on its own: a switch, a close or a drop lands at once. Only while
-                // a drag is on do the tabs slide, parting where the dragged one would go.
-                val move: AnimationSpec<Float> = if (drag != null) tween(200, easing = GLIDE) else snap()
+                val move: AnimationSpec<Float> = when {
+                    drag != null -> tween(200, easing = GLIDE)
+                    glass.on -> androidx.compose.animation.core.spring(dampingRatio = .84f, stiffness = 530f)
+                    else -> snap()
+                }
                 val ix by animateFloatAsState(indX, move, label = "indX")
                 val iw by animateFloatAsState(indW, move, label = "indW")
                 val ifill = indFill
@@ -341,11 +336,11 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                         if (u.ids.size > 1 || prev.ids.size > 1 || lit || u.x - (prev.x + prev.w) > LAYOUT.gap + 1f) return@forEachIndexed
                         Box(Modifier.offset((u.x - 2f - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(palette.border.toComposeColor()))
                     }
-                    if (indOn) {
+                    if (indOn && (curPair != null || curTab == null)) {
                         Box(
                             Modifier
-                                .offset((ix - scroll).dp, 4.dp)
-                                .size(iw.dp, STRIP_H - 4.dp)
+                                .offset((ix - scroll).dp, inset)
+                                .size(iw.dp, tabHeight)
                                 .clip(tabShape)
                                 .background(ifill),
                         )
@@ -353,10 +348,11 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                     if (curTab != null) {
                         Box(
                             Modifier
-                                .offset((fx - scroll).dp, 4.dp)
-                                .size(fw.dp, STRIP_H - 4.dp)
+                                .offset((fx - scroll).dp, inset)
+                                .size(fw.dp, tabHeight)
                                 .clip(tabShape)
-                                .background(selBg),
+                                .background(selBg)
+                                .then(if (glass.on) Modifier.polish(palette.isDark) else Modifier),
                         )
                     }
                     for (u in placed.units) {
@@ -370,7 +366,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                             val bw by animateFloatAsState(u.w, move, label = "pairW")
                             val mid = (u.x + LAYOUT.pairPad + (widths[u.ids[0]] ?: 0f))
                             val mx by animateFloatAsState(mid, move, label = "pairMid")
-                            Box(Modifier.offset((bx - scroll).dp, 0.dp).size(bw.dp, TAB_H).background(wash))
+                            Box(Modifier.offset((bx - scroll).dp, 0.dp).size(bw.dp, TAB_H).background(wash, tabShape))
                             Box(Modifier.offset((mx - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(line))
                         }
                     }
@@ -389,15 +385,9 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                                 closable = closable && hasCross(t.id == cur, t.w),
                                 description = describe(tabs, t.id, cur, shown, titles),
                                 closeLabel = stringResource(R.string.tab_close_named, titles[t.id].orEmpty()),
-                                modifier = Modifier.offset((tx - scroll).dp, 0.dp).size(tw.dp, TAB_H),
+                                modifier = Modifier.offset((tx - scroll).dp, 0.dp).size(tw.dp, stripHeight),
                             )
                         }
-                    }
-                    if (overflow && scroll > 0f) {
-                        Box(Modifier.size(32.dp, STRIP_H - 1.dp).background(Brush.horizontalGradient(listOf(panel, panel.copy(alpha = 0f)))))
-                    }
-                    if (overflow && scroll < maxScroll) {
-                        Box(Modifier.align(Alignment.TopEnd).size(32.dp, STRIP_H - 1.dp).background(Brush.horizontalGradient(listOf(panel.copy(alpha = 0f), panel))))
                     }
                     bar.menuFor?.let { id ->
                         val at = placed.tabs.firstOrNull { it.id == id }?.x ?: LAYOUT.start
@@ -411,6 +401,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
             DocumentActions(editor.active, wide)
             Box(Modifier.widthIn(max = trayLimit).horizontalScroll(rememberScrollState())) { TrayCells(editor) }
         }
+      }
     }
 
     renaming?.let { pane ->
@@ -455,10 +446,10 @@ private fun StripTab(
     modifier: Modifier,
 ) {
     val palette = LocalPalette.current
-    val fg = if (lit) palette.text.toComposeColor() else palette.onAccent.toComposeColor().copy(alpha = 0.94f)
+    val fg = if (lit) palette.text.toComposeColor() else navigationInk().copy(alpha = .94f)
     val iconTint = if (current) palette.accent.toComposeColor() else fg
-    BoxWithConstraints(modifier.padding(top = 3.dp).semantics { contentDescription = description }) {
-        val showIcon = maxWidth >= 90.dp
+    BoxWithConstraints(modifier.semantics { contentDescription = description }) {
+        val showIcon = maxWidth >= 112.dp
         val showChevron = current && maxWidth >= 142.dp
         // The ✕ sits at the tab's end, outside the row, so the title never shares its room with a spacer.
         Row(

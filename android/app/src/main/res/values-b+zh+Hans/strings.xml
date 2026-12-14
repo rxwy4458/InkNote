@@ -1373,4 +1373,5 @@
     <string name="gn_new_discussion">新建讨论帖</string>
     <string name="gn_posts">帖子与评论</string>
     <string name="gn_posts_empty">点「新建讨论帖」写下主楼，或在已有帖子中继续回复。</string>
+    <string name="icon_adaptive_note">便签 · 系统形状</string>
 </resources>

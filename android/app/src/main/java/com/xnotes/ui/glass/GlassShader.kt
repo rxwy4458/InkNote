@@ -53,13 +53,21 @@ half4 main(float2 xy) {
         rim = max(rim, clamp(1.6 - abs(s - 0.8), 0.0, 1.0) * 0.22 * rimLight);
     }
     half4 c = content.eval(xy + shiftBy);
-    half3 rgb = c.a > 0.0 ? c.rgb / c.a : half3(0.0);
+    // Split only the curved rim. The icons and text are composited after the lens.
+    half3 rgb = c.a > 0.0 ? c.rgb / c.a : half3(tint);
+    if (s > 0.0 && s < bezel && c.a > 0.99) {
+        rgb.r = content.eval(xy + shiftBy * 1.055).r;
+        rgb.b = content.eval(xy + shiftBy * 0.945).b;
+    }
     half l = dot(rgb, half3(0.2126, 0.7152, 0.0722));
     rgb = mix(half3(l), rgb, half(sat));
     float w = mix(1.0 - float(l), float(l), darkGlass);
     float a = mix(tintAlpha.x, tintAlpha.y, smoothstep(0.2, 0.8, w));
     rgb = mix(rgb, half3(tint), half(a));
-    rgb = rgb + (1.0 - rgb) * half(rim);
+    float edge = 1.0 - smoothstep(0.0, bezel, s);
+    float fresnel = edge * edge * dot(-inward, light);
+    rgb *= half(1.0 + min(fresnel, 0.0) * 0.16);
+    rgb = mix(rgb, half3(1.0), half(clamp(rim + max(fresnel, 0.0) * 0.21, 0.0, 1.0)));
     return half4(rgb, 1.0);
 }
 """

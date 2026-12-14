@@ -77,6 +77,15 @@ class StudySmoke : Instrumentation() {
         val output = Bundle()
         try {
             val activity = startActivitySync(Intent(targetContext, EditorActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val pm = targetContext.packageManager
+            val entry = requireNotNull(pm.getLaunchIntentForPackage(targetContext.packageName))
+            val mark = pm.getActivityIcon(entry)
+            val icon = android.graphics.Bitmap.createBitmap(144,144,android.graphics.Bitmap.Config.ARGB_8888)
+            mark.setBounds(0,0,144,144)
+            mark.draw(android.graphics.Canvas(icon))
+            check(listOf(0,143).all { x -> listOf(0,143).all { y -> icon.getPixel(x,y) ushr 24 == 0 } })
+            check(icon.getPixel(72,72) ushr 24 > 240)
+            targetContext.openFileOutput("launcher.png",0).use { icon.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
             val field = EditorActivity::class.java.getDeclaredField("editor").apply { isAccessible = true }
             waitFor("Editor not initialized") { (field.get(activity) as? Editor)?.browseRoot != null }
             Thread.sleep(3000)
@@ -214,6 +223,22 @@ class StudySmoke : Instrumentation() {
                 ed.selectTool(Tool.PAN)
             }
             capture("board")
+            val original = ui { ed.preferences }
+            val gold = original.copy(uiAppearance = "light", liquidGlass = true, glassIntensity = 38,
+                materialAccent = com.xnotes.core.model.Rgba(181, 137, 46))
+            ui { ed.applyPreferences(gold); ed.selectTool(Tool.SELECT); ed.state.scrollY = ed.state.minScrollY(); ed.view.requestRender() }
+            waitFor("Missing glass") { ed.glassLook.on }
+            Thread.sleep(1300)
+            capture("gold")
+            check(android.os.Build.VERSION.SDK_INT < 33 || com.xnotes.ui.glass.glassShaded) { "AGSL lens did not compile" }
+            ui { ed.applyPreferences(gold.copy(uiAppearance = "dark")) }
+            Thread.sleep(850)
+            capture("night")
+            ui { ed.applyPreferences(gold.copy(liquidGlass = false)) }
+            waitFor("Glass did not switch off") { !ed.glassLook.on }
+            Thread.sleep(850)
+            capture("solid")
+            ui { ed.applyPreferences(original) }
             open("discussion")
             waitFor("Missing discussion WebView") { web(activity.window.decorView) != null }
             val browser = ui { requireNotNull(web(activity.window.decorView)) }

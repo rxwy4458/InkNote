@@ -67,6 +67,10 @@ import com.xnotes.settings.ToolbarPosition
 import com.xnotes.settings.ToolbarSize
 import com.xnotes.ui.glass.GlassSides
 import com.xnotes.ui.glass.glass
+import com.xnotes.ui.glass.followLight
+import com.xnotes.ui.glass.polish
+import com.xnotes.ui.glass.LocalGlassLook
+import androidx.compose.foundation.shape.CircleShape
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 
@@ -513,9 +517,18 @@ internal fun ToolbarFrame(
         ToolbarPosition.RIGHT -> ToolbarPosition.LEFT
     }
     val glassy = com.xnotes.ui.glass.glassHere()
+    val liquid = LocalGlassLook.current
     val surface = when {
+        liquid.on -> {
+            val inset = if (look.floating) Modifier else if (bar.vertical)
+                Modifier.padding(horizontal = 2.dp, vertical = 5.dp)
+            else Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+            val lens = if (glassy) Modifier.glass(CircleShape, lifted = true)
+                else Modifier.background(palette.panel.toComposeColor().copy(alpha = .88f + .1f * liquid.level), CircleShape)
+            inset.then(lens).clip(CircleShape).polish(palette.isDark).followLight()
+                .padding(horizontal = if (bar.vertical) 0.dp else 5.dp, vertical = if (bar.vertical) 5.dp else 0.dp)
+        }
         look.floating -> Modifier.barPill()
-        glassy -> Modifier.glass(RectangleShape, sides = GlassSides.only(inner), lifted = false)
         else -> Modifier.background(palette.panel.toComposeColor()).dockedEdge(inner)
     }
     val stretch = when {

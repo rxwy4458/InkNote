@@ -7,6 +7,8 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import com.xnotes.ui.glass.LocalNavigationInk
+import com.xnotes.ui.glass.navigationInk
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -99,9 +101,7 @@ internal fun TrayCells(editor: Editor) {
     }
     var open by remember { mutableStateOf<TrayItem?>(null) }
     var adding by remember { mutableStateOf(false) }
-    Row(Modifier.background(LocalPalette.current.panel.toComposeColor().copy(alpha = 0.97f),
-        androidx.compose.foundation.shape.RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for (item in tray.items) {
             key(item) {
                 when (item) {
@@ -143,7 +143,7 @@ private fun Cell(
             Modifier
                 .height(CELL_H)
                 .widthIn(min = ICON_CELL)
-                .background(bg)
+                .background(bg, androidx.compose.foundation.shape.CircleShape)
                 .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label }
                 .padding(horizontal = 9.dp),
@@ -165,11 +165,8 @@ private fun selDim(): Color {
 @Composable
 private fun CellIcon(icon: ImageVector, lit: Boolean = false, small: Boolean = false, dim: Boolean = false) {
     val palette = LocalPalette.current
-    val tint = when {
-        lit -> palette.selectionForeground
-        dim -> palette.textDim
-        else -> palette.accent
-    }.toComposeColor()
+    val tint = if (lit) palette.selectionForeground.toComposeColor() else
+        navigationInk().copy(alpha = if (dim) .72f else 1f)
     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (small) 15.dp else 18.dp))
 }
 
@@ -177,7 +174,7 @@ private fun CellIcon(icon: ImageVector, lit: Boolean = false, small: Boolean = f
 @Composable
 private fun CellTime(text: String, run: Run, blinking: Boolean) {
     val palette = LocalPalette.current
-    val color = when (run) {
+    val color = if (LocalNavigationInk.current == Color.Unspecified) palette.onAccent.toComposeColor() else when (run) {
         Run.RUNNING -> palette.text
         Run.DONE -> palette.accent
         else -> palette.textDim
@@ -349,7 +346,7 @@ private fun PlusCell(tray: Tray, open: Boolean, onToggle: () -> Unit, onDismiss:
             }
         }
     }) {
-        Icon(XnotesIcons.more, contentDescription = null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(19.dp))
+        Icon(XnotesIcons.more, contentDescription = null, tint = navigationInk(), modifier = Modifier.size(19.dp))
     }
 }
 

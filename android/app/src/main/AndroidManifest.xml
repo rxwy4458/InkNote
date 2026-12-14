@@ -74,6 +74,7 @@
         <!-- The launcher entry: an alias, so the icon can switch; the old name keeps shortcuts working. -->
         <activity-alias
             android:name=".MainActivity"
+            android:icon="@drawable/inknote_tile"
             android:exported="true"
             android:targetActivity=".EditorActivity">
             <intent-filter>
@@ -83,6 +84,17 @@
         </activity-alias>
 
         <!-- The other icons, off until one is picked. -->
+        <activity-alias
+            android:name=".IconAdaptiveNote"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:targetActivity=".EditorActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".IconCreamRose"
             android:enabled="false"

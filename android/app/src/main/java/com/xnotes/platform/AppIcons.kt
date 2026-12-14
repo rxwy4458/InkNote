@@ -10,7 +10,8 @@ import java.util.concurrent.Executors
 
 /** A launcher icon xnotes ships, in the order the picker shows them: its activity alias and its adaptive icon. */
 enum class AppIcon(val alias: String, @param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
-    BUBBLEGUM("com.xnotes.MainActivity", R.mipmap.ic_launcher, R.string.icon_bubblegum),
+    BUBBLEGUM("com.xnotes.MainActivity", R.drawable.inknote_tile, R.string.icon_bubblegum),
+    ADAPTIVE_NOTE("com.xnotes.IconAdaptiveNote", R.mipmap.ic_launcher, R.string.icon_adaptive_note),
     CREAM_ROSE("com.xnotes.IconCreamRose", R.mipmap.ic_launcher_cream_rose, R.string.icon_cream_rose),
     INK_TILE("com.xnotes.IconInkTile", R.mipmap.ic_launcher_ink_tile, R.string.icon_ink_tile),
     GRAPHITE("com.xnotes.IconGraphite", R.mipmap.ic_launcher_graphite, R.string.icon_graphite),

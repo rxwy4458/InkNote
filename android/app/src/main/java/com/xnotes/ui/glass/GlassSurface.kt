@@ -77,16 +77,27 @@ internal fun Modifier.glass(
     sheet: Boolean = false,
     sides: GlassSides = GlassSides.ALL,
     lifted: Boolean = true,
+    navigation: Boolean = false,
 ): Modifier {
     val look = LocalGlassLook.current
     val backdrop = reachableBackdrop()
     val dark = LocalPalette.current.isDark
-    val tuning = remember(look.intensity, dark) { GlassTuning.at(look.level.toDouble(), dark).let {
-        it.copy(blurDp = it.blurDp + 12f, sheetBlurDp = it.sheetBlurDp + 14f,
-            tintMatching = .62f + .25f * it.tintMatching, tintContrasting = .70f + .24f * it.tintContrasting,
-            sheetTintMatching = .72f + .22f * it.sheetTintMatching, sheetTintContrasting = .78f + .21f * it.sheetTintContrasting,
-            bend = it.bend * 1.12f, rim = (it.rim + .12f).coerceAtMost(1f))
-    } }
+    val tuning = remember(look.intensity, dark, navigation) {
+        val k = look.level
+        val optics = GlassTuning.at(k.toDouble(), dark)
+        // Navigation samples its isolated colour field. Over ink we blur more and retain
+        // the luminance-dependent tint so a dark pen never shows through a glyph.
+        optics.copy(
+            blurDp = if (navigation) 3f + 4f * k else 9f + 10f * k,
+            sheetBlurDp = 15f + 11f * k,
+            tintMatching = if (navigation) .21f + .36f * k else .35f + .42f * k,
+            tintContrasting = if (navigation) .36f + .34f * k else .65f + .26f * k,
+            sheetTintMatching = .54f + .30f * k,
+            sheetTintContrasting = .74f + .20f * k,
+            bend = 1.24f - k * .22f,
+            rim = if (dark) .80f else .95f
+        )
+    }
     val layer = rememberGraphicsLayer()
     val place = remember { GlassPlace() }
     val shadow = remember(dark) {
@@ -212,7 +223,7 @@ private class GlassPlace {
                 top = if (sides.top) 0f else -FAR,
                 right = if (sides.right) size.width else size.width + FAR,
                 bottom = if (sides.bottom) size.height else size.height + FAR,
-                radius = radius, bezel = bezel, thickness = bezel * 0.875f,
+                radius = radius, bezel = bezel, thickness = bezel * 1.22f,
                 bend = t.bend, saturation = t.saturation, tint = tint,
                 tintMatching = if (sheet) t.sheetTintMatching else t.tintMatching,
                 tintContrasting = if (sheet) t.sheetTintContrasting else t.tintContrasting,

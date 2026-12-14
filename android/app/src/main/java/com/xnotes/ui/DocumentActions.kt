@@ -4,7 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import com.xnotes.ui.glass.navigationInk
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,14 +29,15 @@ import com.xnotes.ui.icons.XnotesIcons
 internal fun DocumentAction(
     icon: ImageVector, label: String, selected: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
 ) {
+    val ink = navigationInk()
     Tooltip(label) {
         Box(
-            Modifier.size(STRIP_H).clip(RoundedCornerShape(9.dp))
-                .background(if (selected) LocalPalette.current.onAccent.toComposeColor().copy(alpha = 0.20f) else Color.Transparent)
+            Modifier.size(40.dp).clip(CircleShape)
+                .background(if (selected) ink.copy(alpha = 0.20f) else Color.Transparent)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, tint = LocalPalette.current.onAccent.toComposeColor().copy(alpha = if (enabled) 1f else 0.45f), modifier = Modifier.size(21.dp))
+            Icon(icon, label, tint = ink.copy(alpha = if (enabled) 1f else 0.45f), modifier = Modifier.size(21.dp))
         }
     }
 }
@@ -67,7 +69,7 @@ internal fun DocumentActions(pane: Editor, wide: Boolean) {
     } else {
         var expandedMenu by remember(pane) { mutableStateOf(false) }
         Box {
-            DocumentAction(XnotesIcons.pages, stringResource(R.string.gn_document_actions), expandedMenu) { expandedMenu = true }
+            DocumentAction(XnotesIcons.sidebar, stringResource(R.string.gn_document_actions), expandedMenu) { expandedMenu = true }
             DropdownMenu(expanded = expandedMenu, onDismissRequest = { expandedMenu = false }) {
                 if (!pane.hasPdf) MenuItem("选取文字", XnotesIcons.textSelect) { expandedMenu = false; pane.selectDocumentText() }
                 MenuItem(stringResource(R.string.side_panel), XnotesIcons.sidebar) { expandedMenu = false; pane.toggleSidebar() }
