@@ -189,9 +189,36 @@ body .reader-only .toolbar,.reader-only .icon-toggle,.reader-only [data-action=d
 .ink-canvas[data-tool=pointer]{cursor:default}
 .glass-option{display:flex;align-items:center;justify-content:space-between;padding:14px 4px}
 .glass-option input{width:21px;height:21px;accent-color:var(--gx-blue)}
+:root[data-glass=yes]{
+ --lens-ink:color-mix(in srgb,var(--gx-ink) 65%,var(--gx-blue));
+ --lens-fill:color-mix(in srgb,var(--gx-bg) 70%,transparent);
+ --lens-rim:inset 0 1.3px #ffffff9c,inset 0 -1px #ffffff48,inset 1px 0 #ffffff55,inset -1px 0 #ffffff42;
+ --lens-light:radial-gradient(125px 66px at var(--shine,28% 0%),#ffffff30,transparent),linear-gradient(166deg,#ffffff18 0%,transparent 46%,#18253808 78%,#ffffff1a);
+}
 :root[data-glass=yes] body :is(.gx-popover,.page-controls,.toolbar,.clip-menu,.rich-toolbar,#quote-actions,#modal){
- background:color-mix(in srgb,var(--gx-bg) 89%,transparent)!important;backdrop-filter:blur(30px) saturate(155%);border:1px solid #ffffff45;box-shadow:0 5px 20px #10203322,inset 0 1px #ffffff60}
-:root[data-glass=yes] body #view .editor .titlebar{background:linear-gradient(170deg,#ffffff28,transparent 37%,#00000010 64%,#ffffff14),var(--gx-bar);box-shadow:inset 0 1px #ffffff70,inset 0 -1px #ffffff35}
+ background:var(--lens-light),color-mix(in srgb,var(--gx-bg) 84%,transparent)!important;
+ backdrop-filter:blur(19px) saturate(148%);border:1px solid color-mix(in srgb,var(--gx-ink) 10%,transparent);
+ box-shadow:var(--lens-rim),0 4px 17px #0f20321a,0 1px 4px #10233810}
+:root[data-glass=yes] body #view .editor{
+ background:radial-gradient(ellipse 49% 75px at 24% 8px,color-mix(in srgb,var(--gx-blue) 40%,transparent),transparent),linear-gradient(116deg,var(--gx-desk),var(--gx-soft) 78%,var(--gx-desk))}
+:root[data-glass=yes] body #view .editor .titlebar{
+ margin:4px 7px;height:44px;border-radius:24px;color:var(--lens-ink);
+ background:var(--lens-light),color-mix(in srgb,var(--gx-bg) 47%,transparent);
+ box-shadow:var(--lens-rim),0 2px 8px #12203a14;backdrop-filter:blur(8px) saturate(150%)}
+:root[data-glass=yes] body #view .titlebar .doc-tab{
+ height:36px;align-self:center;border-radius:20px;background:transparent;color:var(--lens-ink)}
+:root[data-glass=yes] body #view .titlebar .doc-tab.active{
+ background:var(--lens-fill);box-shadow:var(--lens-rim),0 1px 4px #0b213118;color:var(--gx-ink)}
+:root[data-glass=yes] body #view .titlebar .doc-tab.active .type-icon{background:none;color:var(--gx-blue)}
+:root[data-glass=yes] body:has(.editor) #windowbar button:not(:hover){color:var(--lens-ink)}
+:root[data-glass=yes] body #view .titlebar .icon-btn,:root[data-glass=yes] body .toolbar .tool-group .tool-btn{border-radius:22px}
+:root[data-glass=yes] body .toolbar{border-radius:32px;background:var(--lens-light),var(--lens-fill)!important}
+:root[data-glass=yes] body .stage[data-dock=top] .toolbar{top:5px;left:8px;width:calc(100% - 16px);max-width:calc(100% - 16px);height:52px}
+:root[data-glass=yes] body .toolbar .tool-group .tool-btn.active{box-shadow:var(--lens-rim);background:color-mix(in srgb,var(--gx-blue) 20%,var(--gx-bg))}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-glass=yes] :is(.toolbar .tool-btn,.titlebar .icon-btn,.titlebar .doc-tab){transition:transform .22s cubic-bezier(.25,1.6,.42,1),background-color .16s}
+ :root[data-glass=yes] :is(.toolbar .tool-btn,.titlebar .icon-btn,.titlebar .doc-tab):active{transform:scale(.94)}
+}
 :root[data-glass=no] :is(.gx-popover,.gx-tools,#modal::backdrop){backdrop-filter:none}
 .gx-cover.gx-read,.gx-cover.gx-bound[style*="#3669ab"]{--hue:var(--gx-bar)!important}
 

@@ -89,6 +89,7 @@ with sync_playwright() as pw:
   expect(p.locator('.gx-cover i').nth(1)).to_be_visible()
   act('theme');click('[data-theme-preset=coral]');click('#glass-switch')
   click('[data-theme-mode=dark]');p.keyboard.press('Escape')
+  assert p.locator('html').get_attribute('data-glass')=='yes'
   shot('dark');act('theme');click('[data-theme-mode=light]');p.keyboard.press('Escape')
   act('settings');p.wait_for_selector('#settings-theme');assert p.locator('#settings-plugins').count()==0
   print('Selectable PDF, reader type size and page turning passed',flush=True)
@@ -135,6 +136,9 @@ with sync_playwright() as pw:
      assert p.locator('#page-title').count()==0
      def paperPixels():
       return p.locator('#pdf-canvas').evaluate('c=>c.toDataURL()')
+     p.wait_for_function("""()=>document.querySelector('#ink-lens-1 feDisplacementMap')&&document.querySelector('.toolbar').style.backdropFilter.includes('ink-lens')""")
+     assert p.locator('.titlebar').evaluate("e=>parseFloat(getComputedStyle(e).borderRadius)>16")
+     shot('glass')
      firstPaper=paperPixels()
      expect(p.locator('#ink-canvas')).to_have_attribute('data-tool','pointer')
      click('[data-action=tool][data-value=pen]')

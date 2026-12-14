@@ -1,3 +1,4 @@
+import {installGlass} from './lens.mjs';
 import {config,readConfig,restoreExtra,strokeOptions,shapePoints,polygonContains,toolbox} from './writing.mjs';
 import {installRuler} from './ruler.mjs';
 import {decodePictures} from './core.mjs';
@@ -24,7 +25,7 @@ import * as Native from './native.mjs';
 import {templateCenter} from './template-center.mjs';
 import {preset,instantiate,fromPage,applyStyle,restoreStyle,sortThreads} from './template-kit.mjs';
 import {extendPlane} from './infinite.mjs';
-export const APP_VERSION='1.1.5';
+export const APP_VERSION='1.1.6';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),view=$('#view'),modal=$('#modal'),modalForm=$('#modal-form');
@@ -2492,3 +2493,5 @@ async function init(){
 }
 run(init);
 
+
+installGlass(view);
