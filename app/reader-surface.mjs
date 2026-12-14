@@ -18,7 +18,10 @@ export async function mountText(host,q,pdf,zoom,bind){
    font:(b.heading?'600 ':'')+b.size*zoom+'px "Segoe UI","Microsoft YaHei",sans-serif'});
   layer.append(span);
   if(index!=null)span.dataset.block=index;
-  span.dataset.end=b.end===false?'0':'1';
+  // Older books used only y coordinates to separate paragraphs.
+  const next=index!=null?q.reading.blocks[index+1]:null;
+  const end=b.end??(!next||next.type!=='line'||b.heading!==next.heading||next.y-b.y>b.size*1.95);
+  span.dataset.end=end?'1':'0';
  }
  q.reading?.blocks.forEach((b,i)=>{if(b.type==='line')line(b,i);});
  for(const b of q.annotations)if(b.type==='text')line(b);

@@ -717,6 +717,17 @@ function pointerMove(e){
 }
 function pointerUp(e){if(!gesture||gesture.pointer!==e.pointerId)return;const g=gesture;
  if(g.edge!=null&&e.type==='pointerup')pointerMove(e);
+ // An underline can fall just below the text hit box. Accept a tap directly
+ // on the saved stroke without starting a lasso or drawing a new line.
+ if(e.type==='pointerup'&&['pan','select'].includes(g.mode)&&
+    (page().reading||['pointer','hand'].includes(S.tool))&&
+    Math.hypot(e.clientX-g.down.clientX,e.clientY-g.down.clientY)<3){
+  const layer=$('#page-wrapper .ink-select');
+  if(layer){
+   pickMark(layer,e.clientX,e.clientY);
+   if(chosen){g.mode='pick';positionQuote();}
+  }
+ }
  extraUp(g);
  if(g.mode==='draw'){const a=g.annotation;if(a.type!=='rect'||Math.abs(a.w)>2&&Math.abs(a.h)>2){page().annotations.push(a);g.changed=true;}}
  if(g.mode==='select'){const b=selectionRect(g.start,g.last);if(b.w<4&&b.h<4){const found=page().annotations.findLast(a=>hitAnnotation(a,g.last,7/S.zoom));if(found)S.selection.add(found.id);}else page().annotations.filter(a=>intersects(bounds(a),b)).forEach(a=>S.selection.add(a.id));}

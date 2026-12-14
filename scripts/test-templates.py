@@ -21,7 +21,7 @@ with sync_playwright() as pw:
  try:
   start();shot('home')
   assert p.locator('.gx-logo img').first.evaluate('async img=>{await img.decode();return img.naturalWidth===256}')
-  p.locator('#file-input').set_input_files({'name':'Reader.txt','mimeType':'text/plain','buffer':('文字选择测试 Hello world. '*600).encode()})
+  p.locator('#file-input').set_input_files({'name':'Reader.txt','mimeType':'text/plain','buffer':(('文字选择测试 Hello world. '*5+'\n\n')*120).encode()})
   p.context.grant_permissions(['clipboard-read','clipboard-write'])
   def write_over_text(box):
    session=p.context.new_cdp_session(p)
@@ -68,6 +68,8 @@ with sync_playwright() as pw:
    return picked[0]
   forward=select_rows()
   assert select_rows(reverse=True)==forward
+  p.keyboard.press('Control+c')
+  assert '\n' in p.evaluate('()=>navigator.clipboard.readText()'), 'Missing paragraph boundary'
   shot('reverse')
   select_rows(double=True)
   click('#quote-mark')
@@ -93,6 +95,14 @@ with sync_playwright() as pw:
   p.keyboard.press('Control+y');p.wait_for_timeout(400);assert not inked()
   p.keyboard.press('Control+a')
   assert p.evaluate('()=>getSelection().toString().length')>len(forward)
+  # Dragging upward after select-all must start afresh.
+  assert select_rows(reverse=True)==forward
+  act('quote-line')
+  p.mouse.click(box['x']+box['width']*.62,box['y']+box['height']*.5)
+  expect(p.locator('[data-action=quote-clear]')).to_be_visible()
+  shot('clear')
+  p.keyboard.press('Delete')
+  assert not inked()
   p.keyboard.press('Escape')
   print('Mouse range, reverse drag, word drag, highlight removal, underline toggle and undo passed',flush=True)
 
@@ -106,12 +116,24 @@ with sync_playwright() as pw:
   assert p.locator('#ink-canvas').evaluate("c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)")
   act('scroll-mode');act('next');expect(p.locator('#page-counter')).to_contain_text('2 /')
   act('scroll-mode');shot('reading');act('home');p.wait_for_selector('.gx-new')
-  pdf=bytes(p.evaluate("""async()=>{const file=await PDFLib.PDFDocument.create();file.addPage().drawText('Select these words',{x:50,y:600});return Array.from(await file.save())}"""))
+  pdf=bytes(p.evaluate("""async()=>{const file=await PDFLib.PDFDocument.create();const page=file.addPage();page.drawText('Select these words',{x:50,y:600});page.drawText('Continue here',{x:50,y:560});page.drawText('Last line',{x:50,y:520});return Array.from(await file.save())}"""))
   p.locator('#file-input').set_input_files({'name':'select.pdf','mimeType':'application/pdf','buffer':pdf})
   box=select_line()
   assert 'Select these words' in p.evaluate('()=>navigator.clipboard.readText()')
   assert 'Select these words' in p.evaluate('()=>getSelection().toString()')
   shot('select')
+  end=p.locator('#page-wrapper .ink-select .textLayer span').filter(has_text='Last line').first.bounding_box()
+  p.mouse.move(end['x']+end['width']-1,end['y']+end['height']*.5)
+  p.mouse.down();p.mouse.move(box['x']+1,box['y']+box['height']*.5,steps=14);p.mouse.up()
+  p.keyboard.press('Control+c')
+  picked=p.evaluate('()=>navigator.clipboard.readText()')
+  assert all(s in picked for s in ['Select these words','Continue here','Last line']),picked
+  shot('pdf-range')
+  act('quote-line')
+  assert p.locator('#page-wrapper .ink-select').evaluate("el=>el.q.annotations.length===3&&el.q.annotations.every(a=>a.points[0].x>40)")
+  p.mouse.click(box['x']+box['width']*.45,box['y']+box['height']*.5)
+  act('quote-clear');assert not inked()
+  select_line()
   click('#quote-mark')
   def inked():
    return p.locator('#ink-canvas').evaluate("c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)")
