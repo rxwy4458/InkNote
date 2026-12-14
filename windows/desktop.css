@@ -147,7 +147,12 @@ body .gx-ruler[hidden],.editor [data-action=add-page][hidden],.editor [data-acti
 .ink-select span,.ink-select br{position:absolute;color:transparent;white-space:pre;line-height:1!important;transform-origin:0 0;cursor:text;touch-action:pan-y}
 .ink-select,.ink-select *,.allow-selection .rich-box .rich,.allow-selection .rich-box .rich *{user-select:text!important;-webkit-user-select:text!important;-webkit-app-region:no-drag}
 .allow-selection .ink-select span:not(.markedContent),.allow-selection .rich-box:not(.editing) .rich{pointer-events:auto;cursor:text}
-.ink-select *::selection{color:transparent;background:#3996e858!important}
+.ink-select::selection,.ink-select *::selection{color:transparent;background:transparent!important}
+.ink-select span:not(.markedContent)::selection{color:transparent;background:#328de545!important}
+.ink-select br{pointer-events:none;user-select:none!important;-webkit-user-select:none!important}
+#quote-actions button[hidden]{display:none!important}
+#quote-actions button[data-action=quote-clear]{color:var(--gx-ink)}
+#quote-actions button[aria-pressed=true]{background:var(--gx-soft)}
 .ink-select .textLayer{position:absolute;inset:0;transform-origin:0 0;--min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size))}
 .ink-select .textLayer .markedContent{display:contents}
 .ink-select .textLayer span:not(.markedContent){

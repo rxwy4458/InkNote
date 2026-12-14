@@ -46,6 +46,56 @@ with sync_playwright() as pw:
   box=select_line()
   assert 'Hello world' in p.evaluate('()=>navigator.clipboard.readText()')
   shot('reader-selection')
+  def inked():
+   return p.locator('#ink-canvas').evaluate("c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)")
+  def select_rows(reverse=False,double=False):
+   lines=p.locator('#page-wrapper .ink-select span:not(.markedContent)')
+   boxes=[lines.nth(i).bounding_box() for i in (0,4)]
+   a,z=[(v['x']+v['width']*f,v['y']+v['height']*.51) for v,f in zip(boxes,(.13,.74))]
+   if reverse:a,z=z,a
+   p.mouse.move(*a)
+   if double:p.mouse.click(*a)
+   p.mouse.down(click_count=2 if double else 1)
+   p.mouse.move(*z,steps=21)
+   assert not p.locator('#quote-actions').is_visible()
+   p.mouse.up(click_count=2 if double else 1)
+   expect(p.locator('#quote-actions')).to_be_visible()
+   picked=p.evaluate("""()=>{const s=getSelection(),r=s.getRangeAt(0);
+   return [s.toString(),s.anchorNode.parentElement.dataset.block,s.focusNode.parentElement.dataset.block,
+     [...r.getClientRects()].filter(b=>b.width>0&&b.left<document.querySelector('#page-wrapper').getBoundingClientRect().left+9).length]}""")
+   assert picked[1:]==(['4','0',0] if reverse else ['0','4',0]),picked
+   assert picked[0].count('Hello')>4, picked
+   return picked[0]
+  forward=select_rows()
+  assert select_rows(reverse=True)==forward
+  shot('reverse')
+  select_rows(double=True)
+  click('#quote-mark')
+  assert inked()
+  assert p.locator('#page-wrapper .ink-select').evaluate("el=>el.q.annotations.length")==5
+  shot('marked')
+  p.mouse.click(box['x']+box['width']*.62,box['y']+box['height']*.5)
+  act('quote-clear')
+  assert not inked()
+  select_rows();act('quote-line')
+  assert inked()
+  select_rows(reverse=True)
+  expect(p.locator('[data-action=quote-line]')).to_have_text('取消下划线')
+  act('quote-line');assert not inked()
+  select_rows();act('quote-mark')
+  select_rows()
+  expect(p.locator('[data-action=quote-mark]')).to_have_text('取消高亮')
+  act('quote-clear');assert not inked()
+  p.keyboard.press('Control+z')
+  expect(p.locator('#page-wrapper .ink-select span').first).to_be_visible()
+  p.wait_for_timeout(400)
+  assert inked()
+  p.keyboard.press('Control+y');p.wait_for_timeout(400);assert not inked()
+  p.keyboard.press('Control+a')
+  assert p.evaluate('()=>getSelection().toString().length')>len(forward)
+  p.keyboard.press('Escape')
+  print('Mouse range, reverse drag, word drag, highlight removal, underline toggle and undo passed',flush=True)
+
   assert not p.locator('.toolbar [data-value=pen]').is_visible()
   p.mouse.move(box['x']+35,box['y']+5);p.mouse.down()
   p.mouse.move(box['x']+83,box['y']+5,steps=9);p.mouse.up()
@@ -67,6 +117,9 @@ with sync_playwright() as pw:
    return p.locator('#ink-canvas').evaluate("c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)")
   assert inked(), 'No highlight after selecting text'
   shot('highlight')
+  p.mouse.click(box['x']+box['width']*.45,box['y']+box['height']*.5)
+  act('quote-clear');assert not inked()
+  select_line();click('#quote-mark')
   act('undo');p.wait_for_timeout(450)
   assert not inked()
   expect(p.locator('#ink-canvas')).to_have_attribute('data-tool','pointer')

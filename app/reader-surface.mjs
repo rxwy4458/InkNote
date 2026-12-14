@@ -11,15 +11,16 @@ export async function mountText(host,q,pdf,zoom,bind){
  Object.assign(layer,{q,zoom,pdf});
  bind(layer);
  host.append(layer);
- function line(b){
+ function line(b,index){
   const span=document.createElement('span');
   span.textContent=b.text;
   Object.assign(span.style,{left:b.x*zoom+'px',top:b.y*zoom+'px',
    font:(b.heading?'600 ':'')+b.size*zoom+'px "Segoe UI","Microsoft YaHei",sans-serif'});
   layer.append(span);
-  if(b.end!==false)layer.append(document.createElement('br'));
+  if(index!=null)span.dataset.block=index;
+  span.dataset.end=b.end===false?'0':'1';
  }
- for(const b of q.reading?.blocks||[])if(b.type==='line')line(b);
+ q.reading?.blocks.forEach((b,i)=>{if(b.type==='line')line(b,i);});
  for(const b of q.annotations)if(b.type==='text')line(b);
  if(q.sourceIndex==null||!pdf)return;
  const source=await pdf.getPage(q.sourceIndex+1);

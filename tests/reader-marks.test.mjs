@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {changeMarks,marksAt,cover,mergeRuns} from '../app/reader-marks.mjs';
+import {paginateBook} from '../app/ebooks.mjs';
+import {resizeBook} from '../app/reader-layout.mjs';
+const style={marker:'#ffdb40',color:'#111111',opacity:.36};
+const row=(x,end,y=80)=>({x,end,y,h:18});
+const lines=[row(51,420),row(46,212,110)];
+const spans=a=>a.map(m=>m.points.map(p=>p.x)).sort((a,b)=>a[0]-b[0]);
+test('selecting nested text runs does not double-paint and adjacent lines remain separate',()=>{
+ assert.deepEqual(mergeRuns([row(40,52),row(45,50),row(50,70),row(54,70,101)]),[row(40,70),row(54,70,101)]);
+});
+test('toggle, trim, clear and legacy quote removal leave freehand ink intact',()=>{
+ const old={id:'old',type:'marker',points:[{x:50,y:89,p:1},{x:91,y:89,p:1}],square:true,width:18,opacity:.38};
+ const pen={...old,id:'free',points:old.points.map(p=>({...p,t:13}))};
+ const q={annotations:[pen,old]};
+ assert.deepEqual(marksAt(q,70,86,lines[0]),[old]);
+ changeMarks(q,[row(50,91)],'clear',style);
+ assert.deepEqual(q.annotations,[pen]);
+ changeMarks(q,lines,'marker',style);
+ assert.equal(cover(q,lines,'marker'),true);
+ assert.equal(marksAt(q,90,84,lines[0]).length,2);
+ changeMarks(q,[row(250,488)],'marker',style);
+ assert.deepEqual(spans(q.annotations.slice(1)),[[46,212],[51,250],[250,488]]);
+ changeMarks(q,[row(101,210)],'marker',style);
+ assert.deepEqual(spans(q.annotations.slice(1)),[[46,212],[51,101],[210,250],[250,488]]);
+ changeMarks(q,lines,'pen',style);
+ changeMarks(q,lines,'pen',style);
+ assert.equal(q.annotations.filter(a=>a.type==='pen').length,0);
+ changeMarks(q,[row(46,500),lines[1]],'clear',style);
+ assert.deepEqual(q.annotations,[pen]);
+});
+test('marked words rewrap on type size changes, old snapshots stay usable',async()=>{
+ const ctx={measureText(s){return {width:s.length*parseFloat(this.font)*.52}}};
+ const opts={createCanvas:()=>({getContext:()=>ctx})};
+ const pages=await paginateBook({title:'Title',chapters:[{title:'C',blocks:[{type:'paragraph',text:'Reading words together '.repeat(50)}]}]},opts);
+ const b=pages[0].reading.blocks[0];
+ const line={...row(b.x,b.x+40*15.5*.52,b.y),h:b.size,index:0,from:0,to:40};
+ changeMarks(pages[0],[line],'marker',style);
+ const prev=structuredClone(pages);
+ const out=await resizeBook(pages,0,34,opts);
+ assert.deepEqual(pages,prev);
+ assert.ok(out.pages.flatMap(q=>q.annotations).length>=2);
+ assert.equal(out.pages.map(q=>q.annotations.map(a=>q.reading.blocks[a.quote.index].text.slice(a.quote.from,a.quote.to)).join('')).join(''),b.text.slice(0,40));
+});

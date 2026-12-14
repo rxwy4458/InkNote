@@ -27,6 +27,13 @@ export function restoreExtra(a){
  const extra={};
  for(const key of ['angle','dash','gap','speed','opacity','sensitivity','taper'])if(Number.isFinite(a[key]))extra[key]=Math.max(0,Math.min(180,a[key]));
  for(const key of ['fill','square','tape','open'])if(a[key]===true)extra[key]=true;
+ if(['marker','pen'].includes(a.type)&&a.square&&a.points?.length===2&&
+    typeof a.quote?.group==='string'&&/^[a-zA-Z0-9-]{1,64}$/.test(a.quote.group)){
+  const {group,index,from,to}=a.quote;
+  extra.quote={group};
+  if([index,from,to].every(x=>Number.isSafeInteger(x)&&x>=0)&&from<to&&to<=2000)
+   Object.assign(extra.quote,{index,from,to});
+ }
  if(Object.hasOwn(nibs,a.nib))extra.nib=a.nib;
  if(a.type==='rect'&&typeof a.bitmap==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(a.bitmap)&&a.bitmap.length<=12000000)extra.bitmap=a.bitmap;
  return extra;

@@ -1,13 +1,13 @@
 import {paginateBook} from './ebooks.mjs';
-import {bounds,translate,clamp} from './core.mjs';
+import {uid,bounds,translate,clamp} from './core.mjs';
 
 // Stable offsets in extracted book text. An image occupies one position.
 function positions(pages){
  let n=0;
- return pages.map((q,i)=>q.reading.blocks.map(b=>{
+ return pages.map((q,i)=>q.reading.blocks.map((b,index)=>{
   const at=n;
   n+=b.type==='line'?b.text.length:1;
-  return {b,i,at};
+  return {b,i,index,at};
  }));
 }
 function chapters(pages){
@@ -36,6 +36,32 @@ async function resizeSection(old,current,size,adapters){
   ctx.font=(b.heading?'600 ':'')+b.size+'px "Segoe UI","Microsoft YaHei",sans-serif';
   return ctx.measureText(b.text.slice(0,n)).width;
  }
+ function locate(offset){
+  let lo=0,hi=target.length;
+  while(lo+1<hi){
+   const mid=(lo+hi)>>1;
+   if(target[mid].at<=offset)lo=mid;else hi=mid;
+  }
+  return lo;
+ }
+ function rewrap(i,a){
+  const quote=a.quote,line=source[i][quote?.index];
+  if(!line||line.b.type!=='line'||quote.from<0||quote.to>line.b.text.length||quote.from>=quote.to)return;
+  const start=line.at+quote.from,end=line.at+quote.to;
+  let first;
+  for(let k=locate(start);k<target.length&&target[k].at<end;k++){
+   const {b,at,i:page,index}=target[k];
+   if(b.type!=='line')continue;
+   const from=Math.max(0,start-at),to=Math.min(b.text.length,end-at);
+   if(to<=from)continue;
+   const y=b.y+b.size*(a.type==='marker'?.5:1);
+   const points=[from,to].map(n=>({x:b.x+width(b,n),y,p:1}));
+   pages[page].annotations.push({...a,id:first?uid():a.id,points,
+    quote:{group:quote.group,index,from,to},width:a.type==='marker'?b.size:a.width});
+   first??={page:pages[page],dx:points[0].x-a.points[0].x,dy:y-a.points[0].y};
+  }
+  return first;
+ }
  function project(i,x,y){
   const {b,at}=source[i].reduce((best,p)=>Math.abs(p.b.y-y)<Math.abs(best.b.y-y)?p:best);
   let n=0;
@@ -47,11 +73,7 @@ async function resizeSection(old,current,size,adapters){
    }
   }
   const offset=at+n;
-  let lo=0,hi=target.length;
-  while(lo+1<hi){
-   const mid=(lo+hi)>>1;
-   if(target[mid].at<=offset)lo=mid;else hi=mid;
-  }
+  const lo=locate(offset);
   const dest=target[lo],t=dest.b;
   const shift=b.type==='line'&&t.type==='line'?width(t,offset-dest.at)-width(b,n):0;
   return {page:pages[dest.i],index:dest.i,dx:t.x-b.x+shift,dy:t.y-b.y};
@@ -64,6 +86,8 @@ async function resizeSection(old,current,size,adapters){
   if(q.title)top.page.title=q.title;
   const moved=new Map();
   for(const a of q.annotations){
+   const wrapped=a.quote&&rewrap(i,a);
+   if(wrapped){moved.set(a.id,wrapped);continue;}
    const box=bounds(a),p=a.points?.[0]||box,where=project(i,p.x,p.y),copy=structuredClone(a);
    translate(copy,clamp(where.dx,-box.x,Math.max(-box.x,where.page.width-box.x-box.w)),
      clamp(where.dy,-box.y,Math.max(-box.y,where.page.height-box.y-box.h)));
